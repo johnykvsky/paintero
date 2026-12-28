@@ -13,6 +13,19 @@ redraws when something changes.
 
 ![screenshot](screenshot.png)
 
+## Download
+
+[Releases](https://github.com/johnykvsky/paintrust/releases) have a build for x86-64, made on
+Ubuntu 24.04: it needs glibc 2.39 or newer, and OpenGL. To install it for the current user,
+with `~/.local/bin` in your `PATH`:
+
+    tar -xzf paintrust-*-linux-x86_64.tar.gz -C ~/.local --strip-components=1
+    update-desktop-database ~/.local/share/applications
+
+## Build and install
+
+Needs Rust and `make`, and OpenGL to run.
+
     make run                      # build and start (FILE=picture.png opens a picture)
     make install                  # build and install to ~/.local
     make uninstall                # remove it again
