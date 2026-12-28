@@ -65,7 +65,7 @@ pub fn install(ctx: &egui::Context) {
 }
 
 fn apply(style: &mut egui::Style, t: &Theme) {
-    // Nothing in Paintrust moves by itself: it costs time and battery.
+    // Nothing in paintrust moves by itself: it costs time and battery.
     style.animation_time = 0.0;
     style.scroll_animation = egui::style::ScrollAnimation::none();
     style.spacing.interact_size = vec2(40.0, 26.0);

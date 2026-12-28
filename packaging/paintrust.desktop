@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
-Name=Paintrust
+Name=paintrust
 Comment=Small, fast paint app
 Exec=paintrust %f
 Icon=paintrust

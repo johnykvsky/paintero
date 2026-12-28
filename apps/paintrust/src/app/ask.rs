@@ -55,7 +55,7 @@ mod real {
                 "Pictures",
                 &["png", "jpg", "jpeg", "webp", "bmp", "gif", "paintrust"],
             )
-            .add_filter("Paintrust project", &["paintrust"])
+            .add_filter("paintrust project", &["paintrust"])
             .add_filter("All files", &["*"])
             .pick_file()
     }
@@ -63,7 +63,7 @@ mod real {
     pub fn where_to_save(folder: Option<&Path>, name: &str) -> Option<PathBuf> {
         files(folder)
             .add_filter("PNG", &["png"])
-            .add_filter("Paintrust project (keeps layers)", &["paintrust"])
+            .add_filter("paintrust project (keeps layers)", &["paintrust"])
             .add_filter("JPEG", &["jpg", "jpeg"])
             .add_filter("WebP", &["webp"])
             .add_filter("Bitmap", &["bmp"])

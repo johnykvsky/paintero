@@ -1,5 +1,5 @@
 //! Text tool rendering. The caller supplies the font files' bytes (the app reads
-//! fonts the computer already has), so no fonts ship inside Paintrust.
+//! fonts the computer already has), so no fonts ship inside paintrust.
 
 use ab_glyph::{
     Font, FontRef, GlyphId, Outline, OutlineCurve, OutlinedGlyph, Point, PxScale, ScaleFont,

@@ -1,6 +1,6 @@
-//! Copies of unsaved pictures, for when Paintrust or the computer stops unexpectedly.
+//! Copies of unsaved pictures, for when paintrust or the computer stops unexpectedly.
 //!
-//! Every running Paintrust has its own folder and holds a lock on a file in it. The
+//! Every running paintrust has its own folder and holds a lock on a file in it. The
 //! system drops that lock when the program ends, however it ends, so a copy without a
 //! lock was left behind by a crash.
 
@@ -23,7 +23,7 @@ const LOCK: &str = "lock";
 struct Info {
     /// The file the picture was opened from or last saved to.
     path: Option<PathBuf>,
-    /// That file as Paintrust knew it.
+    /// That file as paintrust knew it.
     #[serde(default)]
     on_disk: Option<Stamp>,
 }

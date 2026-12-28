@@ -5,7 +5,7 @@ use crate::color::Rgba;
 use crate::error::{Error, Result};
 use crate::selection::placed_rect;
 
-/// Largest width or height Paintrust will create or open.
+/// Largest width or height paintrust will create or open.
 pub const MAX_SIDE: u32 = 16_384;
 /// Largest total pixel count (100 MP = 400 MB per layer).
 pub const MAX_PIXELS: u64 = 100_000_000;

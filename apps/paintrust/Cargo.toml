@@ -1,6 +1,6 @@
 [package]
 name = "paintrust"
-description = "Paintrust: a small, fast paint app with layers"
+description = "paintrust: a small, fast paint app with layers"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

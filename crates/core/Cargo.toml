@@ -1,6 +1,6 @@
 [package]
 name = "paintrust-core"
-description = "Engine for Paintrust: canvas, layers, brushes, history, file formats and the command catalog. No UI code."
+description = "Engine for paintrust: canvas, layers, brushes, history, file formats and the command catalog. No UI code."
 version.workspace = true
 edition.workspace = true
 license.workspace = true

@@ -25,7 +25,7 @@ use crate::document::{Document, Layer, MAX_LAYERS};
 use crate::error::{Error, Result};
 use crate::exif;
 
-/// Largest file Paintrust will read.
+/// Largest file paintrust will read.
 pub const MAX_FILE_BYTES: u64 = 512 * 1024 * 1024;
 /// JPEG quality (1 to 100) unless another one is chosen: hardly any visible loss.
 pub const JPEG_QUALITY: u8 = 92;
@@ -75,7 +75,7 @@ pub fn open(path: &Path) -> Result<Document> {
     let size = about.len();
     if size > MAX_FILE_BYTES {
         return Err(Error::Format(format!(
-            "the file is {} MB; Paintrust opens files up to {} MB",
+            "the file is {} MB; paintrust opens files up to {} MB",
             size / (1024 * 1024),
             MAX_FILE_BYTES / (1024 * 1024)
         )));
@@ -96,7 +96,7 @@ fn keep_details(doc: &mut Document, details: Option<Vec<u8>>) {
         .map(Into::into);
 }
 
-/// Whether the file holds more than one frame (GIF, WebP or PNG). Paintrust reads only
+/// Whether the file holds more than one frame (GIF, WebP or PNG). paintrust reads only
 /// the first, so saving over such a file would lose the rest.
 pub fn is_animated(path: &Path) -> bool {
     frames_follow(path).unwrap_or(false)
@@ -373,7 +373,7 @@ fn load_project(bytes: &[u8]) -> Result<Document> {
     };
     if manifest.format != "paintrust" || manifest.version != 1 {
         return Err(Error::Format(
-            "this .paintrust file was made by a newer Paintrust".into(),
+            "this .paintrust file was made by a newer paintrust".into(),
         ));
     }
     check_size(u64::from(manifest.width), u64::from(manifest.height))?;

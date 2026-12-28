@@ -1,4 +1,4 @@
-//! Engine for Paintrust. Everything here works without a window, so the desktop
+//! Engine for paintrust. Everything here works without a window, so the desktop
 //! app and the tests share it. Nothing in this crate may depend on egui,
 //! eframe, winit or rfd.
 

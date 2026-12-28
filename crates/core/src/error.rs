@@ -7,7 +7,7 @@ pub type Result<T> = std::result::Result<T, Error>;
 
 #[derive(Debug)]
 pub enum Error {
-    /// The requested picture is bigger than Paintrust allows.
+    /// The requested picture is bigger than paintrust allows.
     TooLarge {
         width: u64,
         height: u64,
@@ -26,7 +26,7 @@ impl fmt::Display for Error {
         match self {
             Error::TooLarge { width, height } => write!(
                 f,
-                "{width} × {height} pixels is too large (Paintrust allows up to {} pixels per side and {} megapixels)",
+                "{width} × {height} pixels is too large (paintrust allows up to {} pixels per side and {} megapixels)",
                 crate::canvas::MAX_SIDE,
                 crate::canvas::MAX_PIXELS / 1_000_000
             ),

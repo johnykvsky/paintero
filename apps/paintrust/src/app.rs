@@ -39,9 +39,9 @@ mod panels;
 
 /// Everything still fits at this size.
 pub const MIN_WINDOW: [f32; 2] = [800.0, 560.0];
-pub const APP_NAME: &str = "Paintrust";
+pub const APP_NAME: &str = "paintrust";
 /// For the title bar and the About window.
-pub const NAME_AND_VERSION: &str = concat!("Paintrust ", env!("CARGO_PKG_VERSION"));
+pub const NAME_AND_VERSION: &str = concat!("paintrust ", env!("CARGO_PKG_VERSION"));
 const ZOOMS: [f32; 13] = [
     0.125, 0.25, 0.5, 1.0, 2.0, 3.0, 4.0, 6.0, 8.0, 12.0, 16.0, 24.0, 32.0,
 ];
@@ -154,7 +154,7 @@ enum Dialog {
     },
     Adjust(Adjust),
     Jpeg(jpeg::Jpeg),
-    /// Pictures that were unsaved when Paintrust stopped unexpectedly.
+    /// Pictures that were unsaved when paintrust stopped unexpectedly.
     Recover(Vec<Leftover>),
 }
 
@@ -750,7 +750,7 @@ impl PaintApp {
             let only_layers = self.session.only_layers_unsaved();
             let question = if only_layers {
                 format!(
-                    "{name} is saved, but with its layers merged. Do you also want to save a Paintrust project that keeps the layers?"
+                    "{name} is saved, but with its layers merged. Do you also want to save a paintrust project that keeps the layers?"
                 )
             } else {
                 format!("Do you want to save changes to {name}?")
@@ -1560,7 +1560,7 @@ impl PaintApp {
                     .collapsible(false)
                     .resizable(false)
                     .show(ctx, |ui| {
-                        ui.label("Paintrust stopped unexpectedly, but kept these pictures:");
+                        ui.label("paintrust stopped unexpectedly, but kept these pictures:");
                         ui.add_space(6.0);
                         // Enter opens the newest one, which comes first.
                         if panels::enter_pressed(ui) && !found.is_empty() {

@@ -587,13 +587,13 @@ fn the_title_bar_names_the_picture_and_the_version() {
     let version = env!("CARGO_PKG_VERSION");
     assert_eq!(
         h.state().window_title,
-        format!("Untitled - Paintrust {version}")
+        format!("Untitled - paintrust {version}")
     );
     drag(&mut h, &[(200.0, 200.0), (300.0, 300.0)], Modifiers::NONE);
     h.run();
     assert_eq!(
         h.state().window_title,
-        format!("*Untitled - Paintrust {version}")
+        format!("*Untitled - paintrust {version}")
     );
 }
 

@@ -1,4 +1,4 @@
-//! Fonts the computer already has, on Windows and Linux. Paintrust ships
+//! Fonts the computer already has, on Windows and Linux. paintrust ships
 //! no font files: the interface and the Text tool use these, and fall back to
 //! egui's built-in font when none are found.
 

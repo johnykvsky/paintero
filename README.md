@@ -1,4 +1,4 @@
-# Paintrust
+# paintrust
 
 A small, fast paint app for Linux, written in Rust. It draws no animations and only
 redraws when something changes.
@@ -31,7 +31,7 @@ Needs Rust and `make`, and OpenGL to run.
     make uninstall                # remove it again
     make clean                    # delete build files
 
-On computers with more than one graphics card, Paintrust uses the system's default card.
+On computers with more than one graphics card, paintrust uses the system's default card.
 An option to choose the card may be added later.
 
 ## What it does
@@ -76,7 +76,7 @@ The menus show every shortcut, and Ctrl+K finds any command by name. The ones wo
 - With a selection, only the selected part can be painted.
 - While a window like Resize is open, only the view can be changed.
 - JPEG and BMP have no transparency: see-through parts are saved on white. Only `.paintrust`
-  keeps layers; Paintrust asks before saving them merged.
+  keeps layers; paintrust asks before saving them merged.
 - Drop a picture file on the window to open it. If you drop several, only the first is
   opened. This doesn't work on Wayland yet, because the window library (winit) doesn't
   support it there; use File > Open instead.
@@ -88,7 +88,7 @@ The menus show every shortcut, and Ctrl+K finds any command by name. The ones wo
 - While there is unsaved work, a safety copy is written during pauses. After a crash, use
   File > Recover unsaved pictures. The copies are in `~/.local/state/paintrust/recovery`,
   the settings in `~/.config/paintrust/settings.json`. If that file is damaged, it's renamed
-  to `settings.json.broken` and Paintrust starts with the usual settings.
+  to `settings.json.broken` and paintrust starts with the usual settings.
 - The theme is the same as the desktop's until you choose one in the View menu.
 
 ## Code

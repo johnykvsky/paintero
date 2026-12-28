@@ -1,4 +1,4 @@
-//! What Paintrust remembers between runs: settings and recent files, in one small file.
+//! What paintrust remembers between runs: settings and recent files, in one small file.
 
 use std::env;
 use std::io::ErrorKind;
@@ -148,7 +148,7 @@ impl Store {
         self.write();
     }
 
-    /// Another Paintrust window may have opened files meanwhile.
+    /// Another paintrust window may have opened files meanwhile.
     fn refresh_recent(&mut self) {
         if let Some(json) = self.file.as_deref().and_then(|f| std::fs::read(f).ok()) {
             self.saved.recent = Saved::parse(&json).recent;
