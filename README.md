@@ -6,7 +6,7 @@ redraws when something changes.
 [![CI](https://github.com/johnykvsky/paintrust/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/johnykvsky/paintrust/actions/workflows/ci.yml)
 ![Version](https://img.shields.io/badge/version-v0.0.5-brightgreen)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
-![Language](https://img.shields.io/badge/language-Rust-orange)
+![Rust 1.95+](https://img.shields.io/badge/rust-1.95%2B-orange)
 ![GUI](https://img.shields.io/badge/GUI-egui%20%2F%20eframe-blue)
 
 ---
@@ -24,7 +24,7 @@ with `~/.local/bin` in your `PATH`:
 
 ## Build and install
 
-Needs Rust and `make`, and OpenGL to run.
+Needs Rust 1.95 or newer and `make`, and OpenGL to run.
 
     make run                      # build and start (FILE=picture.png opens a picture)
     make install                  # build and install to ~/.local
