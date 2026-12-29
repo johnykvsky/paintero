@@ -212,4 +212,21 @@ mod tests {
         let all = region(&r, 3, 3, 0, true, Some(&sel)).unwrap();
         assert_eq!(all.bounds(), sel.bounds());
     }
+
+    #[test]
+    fn the_colour_of_invisible_pixels_does_not_matter() {
+        // Erased pixels keep their old colour, unseen. It must not stop a fill.
+        let mut r = Raster::new(6, 1, Rgba::rgb(200, 10, 10).with_alpha(0)).unwrap();
+        r.set(3, 0, Rgba::TRANSPARENT);
+        r.set(4, 0, Rgba::WHITE.with_alpha(0));
+        r.set(5, 0, Rgba::BLACK);
+        for everywhere in [false, true] {
+            let area = region(&r, 0, 0, 0, everywhere, None).unwrap();
+            assert_eq!(area.bounds(), Rect::new(0, 0, 5, 1));
+        }
+        // Nearly invisible is still something else, whatever its colour.
+        r.set(3, 0, Rgba::rgb(200, 10, 10).with_alpha(9));
+        assert_eq!(region(&r, 0, 0, 0, false, None).unwrap().bounds().w, 3);
+        assert_eq!(region(&r, 4, 0, 9, false, None).unwrap().bounds().w, 5);
+    }
 }

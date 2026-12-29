@@ -36,6 +36,9 @@ mod adjust;
 mod ask;
 mod jpeg;
 mod panels;
+mod paste;
+
+use paste::Pasting;
 
 /// Everything still fits at this size.
 pub const MIN_WINDOW: [f32; 2] = [800.0, 560.0];
@@ -217,6 +220,7 @@ pub struct PaintApp {
     /// Picked from the list of recent files.
     open_next: Option<PathBuf>,
     clipboard: Option<arboard::Clipboard>,
+    pasting: Option<Pasting>,
 }
 
 impl PaintApp {
@@ -275,6 +279,7 @@ impl PaintApp {
             open_next: None,
             store,
             clipboard: None,
+            pasting: None,
         };
         app.apply_theme(&cc.egui_ctx);
         if let Some(path) = initial_file {
@@ -384,7 +389,7 @@ impl PaintApp {
             Command::Copy => {
                 self.copy();
             }
-            Command::Paste => self.paste(),
+            Command::Paste => self.paste(ctx),
             Command::Resize => {
                 let (w, h) = (self.session.doc.width(), self.session.doc.height());
                 self.dialog = Some(Dialog::Resize { w, h, keep: true });
@@ -513,6 +518,8 @@ impl PaintApp {
                 if io::is_animated(path) {
                     self.status =
                         Some("Animated picture: only the first frame was opened".to_owned());
+                } else if io::is_deep(path) {
+                    self.status = Some("16-bit picture: opened with 8 bits per colour".to_owned());
                 }
             }
             Err(e) => {
@@ -535,6 +542,7 @@ impl PaintApp {
         self.text_box = None;
         self.renaming = None;
         self.drawing = None;
+        self.pasting = None;
         self.dialog.take_if(|d| matches!(d, Dialog::Jpeg(_))); // it was for the old picture
     }
 
@@ -687,27 +695,53 @@ impl PaintApp {
         self.save_to(path)
     }
 
+    /// What would be lost by saving to `path`.
+    fn warnings_before_saving(&self, path: &Path, name: &str) -> Vec<String> {
+        let mut warnings = Vec::new();
+        let own = self.session.path.as_deref() == Some(path);
+        if own && self.session.changed_on_disk() {
+            warnings.push(format!(
+                "{name} was changed by another program since you opened it. Saving here loses those changes."
+            ));
+        }
+        if io::is_animated(path) {
+            warnings.push(format!(
+                "{name} is animated. Saving here replaces the whole animation with this one still picture."
+            ));
+        }
+        if io::is_deep(path) {
+            warnings.push(format!(
+                "{name} has 16 bits per colour. Saving here keeps only 8, which loses the finest shades."
+            ));
+        }
+        // If it can't be told, saving fails too and says why.
+        if FileKind::from_path(path) == Some(FileKind::Gif)
+            && !self.session.gif_accepted
+            && io::gif_loses_colours(&self.session.doc).unwrap_or(false)
+        {
+            warnings.push(
+                "GIF has room for only 256 colours and nothing half see-through, so this picture will look different. PNG keeps everything."
+                    .to_owned(),
+            );
+        }
+        warnings
+    }
+
     fn save_to(&mut self, path: PathBuf) -> bool {
         let name = file_name(Some(&path));
-        let own = self.session.path.as_ref() == Some(&path);
-        let warning = if own && self.session.changed_on_disk() {
-            Some(format!(
-                "{name} was changed by another program since you opened it. Saving here loses those changes."
-            ))
-        } else if io::is_animated(&path) {
-            Some(format!(
-                "{name} is animated. Saving here replaces the whole animation with this one still picture."
-            ))
-        } else {
-            None
-        };
-        if let Some(warning) = warning {
-            let question =
-                format!("{warning}\n\nReplace it? Choose No to save under another name.");
+        let warnings = self.warnings_before_saving(&path, &name);
+        if !warnings.is_empty() {
+            let question = format!(
+                "{}\n\nSave anyway? Choose No to save under another name.",
+                warnings.join("\n\n")
+            );
             match ask::question(&question) {
                 MessageDialogResult::Yes => {}
                 MessageDialogResult::No => return self.save_as(),
                 _ => return false,
+            }
+            if FileKind::from_path(&path) == Some(FileKind::Gif) {
+                self.session.gif_accepted = true;
             }
         }
         // Never silently the quality chosen for some other picture.
@@ -804,24 +838,32 @@ impl PaintApp {
         ok
     }
 
-    fn paste(&mut self) {
-        let image = self.clipboard().and_then(|c| c.get_image().ok());
-        let piece = if let Some(i) = image {
-            Raster::from_rgba8(i.width as u32, i.height as u32, &i.bytes)
-        } else {
-            // Copying a file in the file manager gives its name, not its picture.
-            let files = self.clipboard().and_then(|c| c.get().file_list().ok());
-            let Some(file) = files.and_then(|f| f.into_iter().next()) else {
-                self.status = Some("There's no picture on the clipboard".to_owned());
-                return;
-            };
-            picture_in(&file)
+    fn paste(&mut self, ctx: &egui::Context) {
+        if self.pasting.is_none() {
+            self.pasting = Some(Pasting::start(ctx, paste::read_clipboard));
+        }
+    }
+
+    /// Pastes what was asked for once it is there and nothing is in the way.
+    fn finish_paste(&mut self, ctx: &egui::Context) {
+        let busy = !self.allowed(Command::Paste) || ctx.input(|i| i.pointer.any_down());
+        let Some(pasting) = self.pasting.as_ref().filter(|_| !busy) else {
+            return; // letting go or closing the window draws again
         };
-        self.paste_piece(piece);
+        if let Some(piece) = pasting.poll() {
+            self.pasting = None;
+            self.status.take_if(|s| s == paste::WAITING);
+            self.paste_piece(piece);
+            return;
+        }
+        if pasting.is_slow() && self.status.is_none() {
+            self.status = Some(paste::WAITING.to_owned());
+        }
+        ctx.request_repaint_after(pasting.next_look());
     }
 
     fn paste_piece(&mut self, piece: paintrust_core::Result<Raster>) {
-        match piece {
+        match self.session.check_shown().and(piece) {
             Ok(piece) => {
                 let v = &self.view;
                 let (from, to) = (-v.offset / v.zoom, (v.panel.size() - v.offset) / v.zoom);
@@ -1335,8 +1377,10 @@ impl PaintApp {
                 | Tool::Fill
                 | Tool::Text
         );
-        if (paints || tool == Tool::Move) && self.session.doc.active().is_some_and(|l| !l.visible) {
-            self.status = Some("This layer is hidden. Show it to change it".to_owned());
+        if (paints || tool == Tool::Move)
+            && let Err(e) = self.session.check_shown()
+        {
+            self.report(Err(e));
             return;
         }
         if paints && tool != Tool::Shape && !self.session.can_paint(at) {
@@ -1740,9 +1784,10 @@ impl PaintApp {
         if (dx, dy) == (0, 0) {
             return;
         }
-        let hidden = self.session.doc.active().is_some_and(|l| !l.visible);
-        if hidden && self.tools.tool() == Tool::Move {
-            self.status = Some("This layer is hidden. Show it to change it".to_owned());
+        if self.tools.tool() == Tool::Move
+            && let Err(e) = self.session.check_shown()
+        {
+            self.report(Err(e));
             return;
         }
         self.session.nudge(&self.tools, dx, dy);
@@ -1788,6 +1833,7 @@ impl eframe::App for PaintApp {
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.handle_close_request(ctx);
         self.apply_theme(ctx);
+        self.finish_paste(ctx);
         self.autosave(ctx);
         if let Some(problem) = self.store.take_problem() {
             self.status = Some(problem);
@@ -2128,10 +2174,6 @@ fn age_text(age: Duration) -> String {
     };
     let s = if count == 1 { "" } else { "s" };
     format!("{count} {unit}{s} ago")
-}
-
-fn picture_in(file: &Path) -> paintrust_core::Result<Raster> {
-    io::open(file)?.flatten()
 }
 
 fn capitalise(s: &str) -> String {

@@ -82,6 +82,8 @@ struct Floating {
     drawn: Rect,
     /// Lifted pixels that were never moved go back exactly as they were.
     changed: bool,
+    /// Mirrored left to right, and top to bottom.
+    mirrored: (bool, bool),
     /// Nothing was selected, so the whole layer moves and nothing is selected after.
     whole: bool,
 }
@@ -90,6 +92,15 @@ impl Floating {
     /// Redraws the piece where it is now and returns the area that changed.
     fn draw(&mut self, layer: &mut Raster) -> Rect {
         let old = self.drawn;
+        self.changed = !self.is_home();
+        if !self.changed {
+            // Half-selected edges were split in two, and drawing one half over the other
+            // doesn't give the whole again.
+            let area = old.union(self.source);
+            layer.write_rect(area, &self.origin.read_rect(area));
+            self.drawn = self.source;
+            return area;
+        }
         layer.write_rect(old, &self.base.read_rect(old));
         self.drawn = layer.draw(&self.piece, self.corner.0, self.corner.1, true, None);
         old.union(self.drawn)
@@ -105,8 +116,14 @@ impl Floating {
             self.smooth = smooth;
         }
         self.place = place;
-        self.changed = true;
         Ok(())
+    }
+
+    /// Whether lifted pixels are back exactly as and where they were.
+    fn is_home(&self) -> bool {
+        let start = (i64::from(self.source.x), i64::from(self.source.y));
+        let pasted = self.source.w == 0; // came from nowhere in the picture
+        !pasted && !self.resized() && self.mirrored == (false, false) && self.corner == start
     }
 
     fn resized(&self) -> bool {
@@ -191,6 +208,8 @@ pub struct Session {
     pub on_disk: Option<Stamp>,
     /// Chosen for this picture when it was saved as JPEG.
     pub jpeg_quality: Option<u8>,
+    /// The user knows that GIF can't hold every colour of this picture.
+    pub gif_accepted: bool,
     /// The picture had see-through parts when it was opened, so erasing makes more.
     see_through: bool,
     /// Goes up with every change to the picture.
@@ -232,6 +251,7 @@ impl Session {
             exported: None,
             on_disk: None,
             jpeg_quality: None,
+            gif_accepted: false,
             revision: 0,
             strokes_started: 0,
         }
@@ -409,6 +429,16 @@ impl Session {
             let at = pixel(p.0).zip(pixel(p.1));
             at.is_some_and(|(x, y)| s.get(x, y) > 0)
         })
+    }
+
+    /// An error if the active layer is hidden: nobody would see what changes on it.
+    pub fn check_shown(&self) -> Result<()> {
+        match self.doc.active() {
+            Some(l) if !l.visible => Err(Error::Unavailable(
+                "this layer is hidden. Show it to change it",
+            )),
+            _ => Ok(()),
+        }
     }
 
     // ---- Commands ----------------------------------------------------------------
@@ -1230,6 +1260,7 @@ impl Session {
             source,
             drawn: source,
             changed: false,
+            mirrored: (false, false),
             whole: false,
         });
     }
@@ -1364,6 +1395,7 @@ impl Session {
     }
 
     pub fn delete_selection(&mut self, tools: &Toolbox) -> Result<()> {
+        self.check_shown()?;
         self.finish_stroke();
         self.drag = None;
         if let Some(f) = self.floating.take() {
@@ -1422,6 +1454,7 @@ impl Session {
             source: Rect::default(),
             drawn: Rect::default(),
             changed: true,
+            mirrored: (false, false),
             whole: false,
         };
         let area = f.draw(&mut layer.raster);
@@ -1487,7 +1520,7 @@ impl Session {
     /// Turns the selected pixels if there are any, otherwise the whole picture.
     fn rotate(&mut self, tools: &Toolbox, rotation: Rotation) -> Result<()> {
         self.finish_stroke();
-        let Some(b) = self.box_or_selection(tools) else {
+        let Some(b) = self.box_or_selection(tools)? else {
             return self.transform_all("Rotate", |_, r| image_ops::rotate(r, rotation));
         };
         let turn = match rotation {
@@ -1500,7 +1533,7 @@ impl Session {
 
     fn flip(&mut self, tools: &Toolbox, horizontal: bool) -> Result<()> {
         self.finish_stroke();
-        let Some(b) = self.box_or_selection(tools) else {
+        let Some(b) = self.box_or_selection(tools)? else {
             return self.transform_all("Flip", |_, r| image_ops::flip(r, horizontal));
         };
         // Mirroring the original pixels and the angle mirrors what's on screen.
@@ -1512,7 +1545,11 @@ impl Session {
             (f.piece, f.corner) = b.with_angle(-b.angle).render(&original, f.smooth)?;
             f.original = original;
             f.place = b.with_angle(-b.angle);
-            f.changed = true;
+            if horizontal {
+                f.mirrored.0 ^= true;
+            } else {
+                f.mirrored.1 ^= true;
+            }
             if let Some(layer) = self.doc.layer_mut(f.layer) {
                 let area = f.draw(&mut layer.raster);
                 push_rect(&mut self.dirty, area);
@@ -1522,9 +1559,12 @@ impl Session {
     }
 
     /// Lifts the selection, if any, and returns where it is.
-    fn box_or_selection(&mut self, tools: &Toolbox) -> Option<TransformBox> {
+    fn box_or_selection(&mut self, tools: &Toolbox) -> Result<Option<TransformBox>> {
+        if self.floating.is_some() || self.selection.is_some() {
+            self.check_shown()?;
+        }
         self.lift(tools);
-        self.floating.as_ref().map(|f| f.place)
+        Ok(self.floating.as_ref().map(|f| f.place))
     }
 
     /// The selection, or everything.
@@ -1542,6 +1582,7 @@ impl Session {
     /// Starts trying out adjustments on the active layer. Any other change to the
     /// picture ends this and brings the original back.
     pub fn begin_adjust(&mut self) -> Result<()> {
+        self.check_shown()?;
         self.settle();
         self.drag = None;
         let area = self.area_to_change()?;
@@ -1604,6 +1645,7 @@ impl Session {
     }
 
     fn invert_colours(&mut self) -> Result<()> {
+        self.check_shown()?;
         self.finish_stroke();
         self.commit_floating();
         let area = self.area_to_change()?;
@@ -3182,5 +3224,91 @@ mod tests {
             assert!(s.run(c).is_err());
         }
         assert_eq!((s.s.history().len(), &s.s.doc), (0, &before));
+    }
+
+    #[test]
+    fn hidden_layers_are_not_changed_unseen() {
+        let mut s = session(20, 20);
+        select_box(&mut s, (2.0, 2.0), (8.0, 8.0));
+        s.s.set_layer_visible(0, false);
+        let (before, steps) = (s.s.doc.clone(), s.s.history().len());
+        for c in [
+            Command::DeleteSelection,
+            Command::RotateRight,
+            Command::FlipHorizontal,
+            Command::InvertColors,
+        ] {
+            let e = s.run(c).unwrap_err().to_string();
+            assert!(e.contains("hidden"), "{c:?}: {e}");
+        }
+        assert!(s.s.begin_adjust().is_err() && !s.s.is_adjusting());
+        assert!(s.s.doc == before && s.s.history().len() == steps && !s.s.is_floating());
+        // The whole picture can still be turned.
+        s.s.deselect();
+        s.run(Command::RotateRight).unwrap();
+    }
+
+    #[test]
+    fn a_piece_moved_back_leaves_no_edge() {
+        for (upper, feather) in [(false, 0), (true, 0), (false, 6), (true, 6)] {
+            let mut s = session(60, 60);
+            if upper {
+                s.run(Command::LayerNew).unwrap();
+            }
+            s.s.doc.active_mut().unwrap().raster = Raster::new(60, 60, RED).unwrap();
+            s.tools.settings.feather = feather;
+            s.run(Command::ToolSelectEllipse).unwrap();
+            s.drag_with(&[(10.0, 10.0), (50.0, 50.0)], Mods::default());
+            s.run(Command::ToolMove).unwrap();
+            let (before, steps) = (s.s.doc.clone(), s.s.history().len());
+            let home = |s: &mut Bench| {
+                assert!(s.s.doc == before);
+                s.s.commit_floating();
+                assert!(s.s.doc == before && s.s.has_selection());
+                assert_eq!(s.s.history().len(), steps);
+            };
+            s.s.nudge(&s.tools, 5, 0);
+            assert!(s.s.doc != before);
+            s.s.nudge(&s.tools, -5, 0);
+            home(&mut s);
+            for back in [
+                [Command::FlipHorizontal, Command::FlipHorizontal],
+                [Command::FlipVertical, Command::FlipVertical],
+                [Command::RotateRight, Command::RotateLeft],
+            ] {
+                for c in back {
+                    s.run(c).unwrap();
+                }
+                home(&mut s);
+            }
+            // Moved on after coming home, it still leaves a hole and can be undone.
+            for dx in [5, -5, 9] {
+                s.s.nudge(&s.tools, dx, 0);
+            }
+            s.s.commit_floating();
+            assert!(s.s.doc != before && s.s.history().len() == steps + 1);
+            s.s.undo();
+            assert!(s.s.doc == before);
+        }
+    }
+
+    #[test]
+    fn a_piece_mirrored_in_place_stays_mirrored() {
+        let mut s = session(20, 20);
+        s.s.doc.active_mut().unwrap().raster.set(3, 3, RED);
+        select_box(&mut s, (2.0, 2.0), (8.0, 8.0));
+        s.run(Command::ToolMove).unwrap();
+        s.run(Command::FlipHorizontal).unwrap();
+        s.s.nudge(&s.tools, 4, 0);
+        s.s.nudge(&s.tools, -4, 0);
+        s.s.commit_floating();
+        assert_eq!(px(&s, 3, 3), Rgba::WHITE);
+        assert!((4..9).any(|x| px(&s, x, 3) == RED));
+        // A paste in the corner is no piece that came home.
+        let piece = Raster::new(5, 5, RED).unwrap();
+        s.s.paste(&mut s.tools, piece, [0.0, 0.0, 5.0, 5.0]);
+        assert_eq!(s.s.floating.as_ref().unwrap().corner, (0, 0));
+        s.s.commit_floating();
+        assert_eq!(px(&s, 0, 0), RED);
     }
 }

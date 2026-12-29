@@ -89,6 +89,8 @@ pub fn render(
     let mut width = 0.0_f32;
     let mut lines = 0;
 
+    // Fonts have no letter for tabs. The text box shows them this wide too.
+    let text: String = text.replace('\t', "    ");
     let text: String = text.chars().take(MAX_CHARS).collect();
     for (row, line) in text.split('\n').enumerate() {
         lines = row + 1;
@@ -288,5 +290,14 @@ mod tests {
         let bad = [face(b"not a font")];
         assert!(render(&mut m, &bad, "x", (0.0, 0.0), &PLAIN).is_err());
         assert!(render(&mut m, &[], "x", (0.0, 0.0), &PLAIN).is_err());
+    }
+
+    #[test]
+    fn tabs_leave_a_gap() {
+        let hack = [face(HACK_REGULAR)];
+        let (_, tab) = draw("a\tb", &hack, PLAIN);
+        let (_, spaces) = draw("a    b", &hack, PLAIN);
+        assert_eq!(tab.size, spaces.size);
+        assert_eq!(tab.painted, spaces.painted);
     }
 }

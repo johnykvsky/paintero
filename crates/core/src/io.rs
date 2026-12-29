@@ -2,6 +2,7 @@
 //! save; `.paintrust` keeps every layer. Every decode has size limits, and every save
 //! is atomic (temp file + rename), so a failed save never destroys the old file.
 
+use std::collections::HashSet;
 use std::fs::{self, File, OpenOptions};
 use std::io::{Cursor, Read, Write};
 use std::path::Path;
@@ -13,8 +14,8 @@ use image::codecs::png::{CompressionType, FilterType, PngDecoder, PngEncoder};
 use image::codecs::webp::WebPDecoder;
 use image::metadata::Orientation;
 use image::{
-    AnimationDecoder, DynamicImage, ExtendedColorType, ImageDecoder, ImageEncoder, ImageFormat,
-    ImageReader, Limits, RgbaImage,
+    AnimationDecoder, ColorType, DynamicImage, ExtendedColorType, ImageDecoder, ImageEncoder,
+    ImageFormat, ImageReader, Limits, RgbaImage,
 };
 use moxcms::{ColorProfile, DataColorSpace, Layout, TransformOptions};
 use serde::{Deserialize, Serialize};
@@ -116,6 +117,43 @@ fn frames_follow(path: &Path) -> Result<bool> {
         Some(ImageFormat::Png) => PngDecoder::new(file)?.is_apng()?,
         _ => false,
     })
+}
+
+/// Whether the file has 16 bits per colour. paintrust works with 8, so saving over such a
+/// file would lose the finest shades. Of the types it opens, only PNG can have them.
+pub fn is_deep(path: &Path) -> bool {
+    let colours = || -> Result<Option<ColorType>> {
+        let reader = ImageReader::open(path)?.with_guessed_format()?;
+        if reader.format() != Some(ImageFormat::Png) {
+            return Ok(None);
+        }
+        Ok(Some(PngDecoder::new(reader.into_inner())?.color_type()))
+    };
+    matches!(
+        colours(),
+        Ok(Some(
+            ColorType::L16 | ColorType::La16 | ColorType::Rgb16 | ColorType::Rgba16
+        ))
+    )
+}
+
+/// Whether a GIF would look different: it has room for 256 colours, one of which may be
+/// fully transparent, and nothing in between.
+pub fn gif_loses_colours(doc: &Document) -> Result<bool> {
+    let flat = doc.flatten()?;
+    let mut colours = HashSet::new();
+    let mut last = None;
+    for &p in flat.pixels() {
+        let p = if p.a == 0 { Rgba::TRANSPARENT } else { p };
+        if last == Some(p) {
+            continue; // most pixels are like the one before
+        }
+        last = Some(p);
+        if !matches!(p.a, 0 | 255) || (colours.insert(p) && colours.len() > 256) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 fn limits() -> Limits {
@@ -598,6 +636,60 @@ mod tests {
         }
         fs::remove_file(&path).unwrap();
         assert!(!is_animated(&path));
+    }
+
+    #[test]
+    fn sixteen_bit_pictures_are_recognised() {
+        let path = temp("deep.png");
+        let deep = [
+            DynamicImage::new_luma16(4, 3),
+            DynamicImage::new_luma_a16(4, 3),
+            DynamicImage::new_rgb16(4, 3),
+            DynamicImage::new_rgba16(4, 3),
+        ];
+        for image in deep {
+            image.save(&path).unwrap();
+            assert!(is_deep(&path), "{:?}", image.color());
+        }
+        // Saved again it has 8 bits, so nobody is asked twice.
+        let doc = open(&path).unwrap();
+        for kind in [FileKind::Png, FileKind::Webp, FileKind::Gif] {
+            fs::write(&path, encode(&doc, kind).unwrap()).unwrap();
+            assert!(!is_deep(&path), "{kind:?}");
+        }
+        fs::remove_file(&path).unwrap();
+        assert!(!is_deep(&path));
+    }
+
+    #[test]
+    fn gif_loss_is_foretold() {
+        // `count` colours, in a picture with room for a few more.
+        let with = |count: u32| {
+            let mut r = Raster::new(20, 20, Rgba::rgb(0, 0, 9)).unwrap();
+            for i in 1..count {
+                r.set(i % 20, i / 20, Rgba::rgb(i as u8, (i / 256) as u8, 9));
+            }
+            r
+        };
+        let mut hole = with(255);
+        hole.set(19, 19, Rgba::TRANSPARENT);
+        hole.set(18, 19, Rgba::rgb(9, 9, 9).with_alpha(0));
+        let mut soft = with(2);
+        soft.set(19, 19, Rgba::BLACK.with_alpha(128));
+        for (picture, loses) in [
+            (with(1), false),
+            (with(256), false),
+            (with(257), true),
+            (hole, false),
+            (soft, true),
+        ] {
+            let doc = Document::from_raster(picture.clone());
+            assert_eq!(gif_loses_colours(&doc).unwrap(), loses);
+            let saved = decode_image(&encode(&doc, FileKind::Gif).unwrap()).unwrap();
+            let same = |(a, b): (&Rgba, &Rgba)| a == b || (a.a == 0 && b.a == 0);
+            let unchanged = picture.pixels().iter().zip(saved.pixels()).all(same);
+            assert_eq!(unchanged, !loses);
+        }
     }
 
     #[test]

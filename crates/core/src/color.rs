@@ -79,8 +79,12 @@ impl Rgba {
         )
     }
 
-    /// Largest per-channel difference, used as the fill tolerance distance.
+    /// Largest per-channel difference, used as the fill tolerance distance. A fully
+    /// transparent pixel has no colour that counts, whatever is stored for it.
     pub fn distance(self, other: Rgba) -> u8 {
+        if self.a == 0 || other.a == 0 {
+            return self.a.abs_diff(other.a);
+        }
         let d = |a: u8, b: u8| a.abs_diff(b);
         d(self.r, other.r)
             .max(d(self.g, other.g))

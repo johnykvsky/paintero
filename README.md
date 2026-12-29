@@ -71,8 +71,9 @@ The menus show every shortcut, and Ctrl+K finds any command by name. The ones wo
 
 ## Good to know
 
-- Hidden layers can't be painted on or moved, and Merge down needs both layers visible. The
-  status bar says so when that's why nothing happens.
+- A hidden layer can't be painted on, moved or adjusted, and nothing can be pasted on it or
+  deleted from it. Merge down needs both layers visible. The status bar says so when that's
+  why nothing happens.
 - With a selection, only the selected part can be painted.
 - While a window like Resize is open, only the view can be changed.
 - JPEG and BMP have no transparency: see-through parts are saved on white. Only `.paintrust`
@@ -83,8 +84,13 @@ The menus show every shortcut, and Ctrl+K finds any command by name. The ones wo
 - A JPEG photo keeps its details (date, place, camera) when it's saved as JPEG again or as a
   project. Other file types don't get them. The small preview inside is removed, because it
   would still show what you painted over or cropped away.
-- Only the first frame of an animated picture is opened.
-- WebP files can be at most 16,383 pixels wide or high.
+- Only the first frame of an animated picture is opened, and PNG files with 16 bits per
+  colour are opened with 8. paintrust says so, and asks before saving over such a file.
+- GIF has room for only 256 colours and nothing half see-through. If a picture has more,
+  paintrust asks before saving it as GIF.
+- Pasting waits up to 10 seconds for the program you copied from. You can go on working
+  meanwhile.
+- WebP files can be at most 16,384 pixels wide or high.
 - While there is unsaved work, a safety copy is written during pauses. After a crash, use
   File > Recover unsaved pictures. The copies are in `~/.local/state/paintrust/recovery`,
   the settings in `~/.config/paintrust/settings.json`. If that file is damaged, it's renamed

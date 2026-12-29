@@ -286,7 +286,6 @@ impl Selection {
         Ok(out)
     }
 
-    /// Replaces the selected pixels with `f(pixel)`, partly where partly selected.
     /// Fills the selected part of `dst` with `new`, which covers the bounds; partly
     /// selected pixels stay partly like `old`.
     pub fn blend(&self, dst: &mut Raster, old: &Raster, new: &[Rgba]) {
@@ -304,6 +303,7 @@ impl Selection {
         }
     }
 
+    /// Replaces the selected pixels with `f(pixel)`, partly where partly selected.
     pub fn recolour(&self, dst: &mut Raster, f: impl Fn(Rgba) -> Rgba) {
         for (y, row) in self.rows() {
             let line = dst.row_mut(y, self.bounds.x, self.bounds.w);

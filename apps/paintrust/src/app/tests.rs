@@ -911,12 +911,116 @@ fn a_copied_file_pastes_as_its_picture() {
     let file = dir.0.join("a.png");
     io::save(&Document::new(40, 30, Rgba::rgb(5, 6, 7)).unwrap(), &file).unwrap();
     let mut h = app();
-    h.state_mut().paste_piece(picture_in(&file));
+    let text = dir.0.join("notes.txt"); // copied together with it
+    let picture = paste::picture_among(&[text, file]);
+    h.state_mut().paste_piece(picture);
     assert!(h.state().session.is_floating());
     h.state_mut().session.settle();
     h.state_mut()
-        .paste_piece(picture_in(&dir.0.join("missing.png")));
+        .paste_piece(paste::picture_among(&[dir.0.join("missing.png")]));
     assert!(h.state().status.is_some() && !h.state().session.is_floating());
+}
+
+#[test]
+fn a_program_that_never_answers_does_not_stop_a_paste_for_ever() {
+    let mut h = app();
+    let ctx = h.ctx.clone();
+    let (answer, wait) = std::sync::mpsc::channel();
+    let picture = || Raster::new(40, 30, Rgba::rgb(5, 6, 7));
+    h.state_mut().pasting = Some(Pasting::start(&ctx, move || {
+        wait.recv().unwrap_or_else(|_| picture())
+    }));
+    h.step();
+    assert_eq!(h.state().status, None); // no message for a short wait
+    let took = |h: &mut Harness<'_, TestApp>, seconds| {
+        let pasting = h.state_mut().pasting.as_mut().unwrap();
+        pasting.pretend_it_took(Duration::from_secs(seconds));
+        h.step();
+    };
+    took(&mut h, 1);
+    h.get_by_label(paste::WAITING);
+    // Asking again doesn't start another one, and work goes on meanwhile.
+    h.state_mut().run(Command::Paste, &ctx);
+    drag(&mut h, &[(200.0, 200.0), (300.0, 300.0)], Modifiers::NONE);
+    assert_eq!(h.state().session.history().len(), 1);
+    took(&mut h, 11);
+    assert!(h.state().pasting.is_none() && !h.state().session.is_floating());
+    assert!(h.state().status.as_ref().unwrap().contains("answer"));
+    // What comes after that is ignored.
+    let _ = answer.send(picture());
+    h.run();
+    assert!(!h.state().session.is_floating());
+}
+
+#[test]
+fn a_late_paste_waits_until_nothing_is_in_the_way() {
+    let mut h = app();
+    let ctx = h.ctx.clone();
+    let begin = |h: &mut Harness<'_, TestApp>| {
+        let picture = || Raster::new(40, 30, Rgba::rgb(5, 6, 7));
+        h.state_mut().pasting = Some(Pasting::start(&ctx, picture));
+        std::thread::sleep(Duration::from_millis(100));
+        for _ in 0..3 {
+            h.step();
+        }
+    };
+    h.state_mut().run(Command::Resize, &ctx);
+    begin(&mut h);
+    assert!(h.state().pasting.is_some() && !h.state().session.is_floating());
+    h.state_mut().dialog = None;
+    wait_for(&mut h, 0.0, |a| a.session.is_floating());
+    assert!(h.state().pasting.is_none());
+
+    // It was meant for the picture that was open then.
+    h.state_mut().run(Command::Resize, &ctx);
+    begin(&mut h);
+    let other = Session::new(Document::new(50, 50, Rgba::WHITE).unwrap(), None);
+    h.state_mut().show_picture(other);
+    h.state_mut().dialog = None;
+    h.run();
+    assert!(!h.state().session.is_floating());
+
+    // A reader that breaks down is not waited for.
+    h.state_mut().pasting = Some(Pasting::start(&ctx, || panic!("on purpose")));
+    wait_for(&mut h, 0.0, |a| a.pasting.is_none());
+    assert!(h.state().status.is_some());
+
+    // Nothing is pasted where it can't be seen.
+    h.state_mut().session.set_layer_visible(0, false);
+    begin(&mut h);
+    wait_for(&mut h, 0.0, |a| a.pasting.is_none());
+    assert!(!h.state().session.is_floating());
+    assert!(h.state().status.as_ref().unwrap().contains("hidden"));
+}
+
+#[test]
+fn saving_with_fewer_colours_asks_first() {
+    let dir = TempDir::new("fewer-colours");
+    let png = dir.0.join("deep.png");
+    // Made by hand, because paintrust can't write such a file.
+    std::fs::write(&png, include_bytes!("sixteen-bit.png")).unwrap();
+    let mut h = start(dir.store(), Some(png.clone()));
+    h.get_by_label("16-bit picture: opened with 8 bits per colour");
+    let app = &mut **h.state_mut();
+    answer(&[("16 bits", MessageDialogResult::Cancel)]);
+    assert!(!app.save());
+    assert_eq!(
+        std::fs::read(&png).unwrap(),
+        include_bytes!("sixteen-bit.png")
+    );
+    answer(&[("16 bits", MessageDialogResult::Yes)]);
+    assert!(app.save() && app.save() && all_asked()); // asked only once
+
+    let gif = dir.0.join("a.gif");
+    assert!(app.save_to(gif.clone())); // one colour fits
+    let layer = &mut app.session.doc.layer_mut(0).unwrap().raster;
+    layer.set(1, 1, Rgba::BLACK.with_alpha(100));
+    let before = std::fs::read(&gif).unwrap();
+    answer(&[("256 colours", MessageDialogResult::Cancel)]);
+    assert!(!app.save_to(gif.clone()));
+    assert_eq!(std::fs::read(&gif).unwrap(), before);
+    answer(&[("256 colours", MessageDialogResult::Yes)]);
+    assert!(app.save_to(gif.clone()) && app.save_to(gif) && all_asked());
 }
 
 #[test]
