@@ -5,7 +5,7 @@ use std::sync::mpsc::{Receiver, channel};
 use std::thread;
 
 use eframe::egui::{self, Align2, Vec2};
-use paintrust_core::io;
+use paintero_core::io;
 
 use super::panels::{keep_keyboard, main_or_cancel, slider};
 use super::{Dialog, PaintApp, file_name};

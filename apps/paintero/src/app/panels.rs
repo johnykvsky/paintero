@@ -814,7 +814,7 @@ impl PaintApp {
     fn move_options(&mut self, ui: &mut egui::Ui) -> Option<Command> {
         let mut clicked = None;
         if let Some(b) = self.session.transform_box(&self.tools) {
-            let max = paintrust_core::canvas::MAX_SIDE;
+            let max = paintero_core::canvas::MAX_SIDE;
             let (mut w, mut h, mut angle) = (b.size.0, b.size.1, b.angle);
             let ratio = f64::from(w) / f64::from(h);
             let keep = &mut self.tools.settings.keep_ratio;
@@ -1440,7 +1440,7 @@ mod tests {
     fn thumbnails_fit_and_show_the_layer() {
         let mut r = Raster::new(4000, 1000, Rgba::TRANSPARENT).unwrap();
         r.fill_rect(
-            paintrust_core::canvas::Rect::new(0, 0, 2000, 1000),
+            paintero_core::canvas::Rect::new(0, 0, 2000, 1000),
             Rgba::rgb(255, 0, 0),
         );
         let t = thumbnail(&r, THUMB);

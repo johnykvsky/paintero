@@ -6,8 +6,8 @@ use std::cell::RefCell;
 use eframe::egui::{
     self, Color32, ColorImage, Pos2, Rect, TextureHandle, TextureOptions, pos2, vec2,
 };
-use paintrust_core::canvas::Raster;
-use paintrust_core::{image_ops, io};
+use paintero_core::canvas::Raster;
+use paintero_core::{image_ops, io};
 
 /// Made by `design/make-icons.sh`, in the order of [`Icon`].
 const PICTURE: &[u8] = include_bytes!("../../../assets/icons.png");

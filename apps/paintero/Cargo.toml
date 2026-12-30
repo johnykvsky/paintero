@@ -1,13 +1,13 @@
 [package]
-name = "paintrust"
-description = "paintrust: a small, fast paint app with layers"
+name = "paintero"
+description = "paintero: a small, fast paint app with layers"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
-paintrust-core.workspace = true
+paintero-core.workspace = true
 eframe.workspace = true
 rfd.workspace = true
 arboard.workspace = true

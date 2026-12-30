@@ -362,7 +362,7 @@ fn save_as_suggests_the_type_the_picture_has() {
     assert_eq!(h.state().usual_folder().as_deref(), Some(dir.0.as_path()));
     h.state_mut().run(Command::LayerNew, &ctx);
     h.state_mut().run(Command::SaveAs, &ctx);
-    assert_eq!(suggested(), "photo.paintrust");
+    assert_eq!(suggested(), "photo.paintero");
 }
 
 /// Clicks, drags, types and runs commands at random, then undoes everything. Leaves out
@@ -545,10 +545,10 @@ fn random_use_of_the_window_b() {
     use_the_window_randomly(2, 400);
 }
 
-/// More of the same, for longer: PAINTRUST_SEEDS=100..140
+/// More of the same, for longer: PAINTERO_SEEDS=100..140
 #[test]
 fn random_use_of_the_window_on_request() {
-    let Ok(range) = std::env::var("PAINTRUST_SEEDS") else {
+    let Ok(range) = std::env::var("PAINTERO_SEEDS") else {
         return;
     };
     let (from, to) = range.split_once("..").unwrap();
@@ -562,7 +562,7 @@ fn random_use_of_the_window_on_request() {
 fn how_a_filled_smooth_outline_looks() {
     let mut h = app();
     let settings = &mut h.state_mut().tools.settings;
-    settings.shape = paintrust_core::shapes::ShapeKind::Ellipse;
+    settings.shape = paintero_core::shapes::ShapeKind::Ellipse;
     settings.size = 6;
     h.key_press(egui::Key::U);
     h.run();
@@ -587,13 +587,13 @@ fn the_title_bar_names_the_picture_and_the_version() {
     let version = env!("CARGO_PKG_VERSION");
     assert_eq!(
         h.state().window_title,
-        format!("Untitled - paintrust {version}")
+        format!("Untitled - paintero {version}")
     );
     drag(&mut h, &[(200.0, 200.0), (300.0, 300.0)], Modifiers::NONE);
     h.run();
     assert_eq!(
         h.state().window_title,
-        format!("*Untitled - paintrust {version}")
+        format!("*Untitled - paintero {version}")
     );
 }
 

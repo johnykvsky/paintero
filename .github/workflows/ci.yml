@@ -17,7 +17,7 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  # Linux only, like paintrust itself. Building needs no system libraries: X11, Wayland
+  # Linux only, like paintero itself. Building needs no system libraries: X11, Wayland
   # and OpenGL are loaded at run time.
   check:
     name: Formatting, clippy and tests

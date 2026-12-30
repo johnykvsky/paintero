@@ -1,4 +1,4 @@
-paintrust started as a copy of HarshPaint (https://github.com/hvpathak/HarshPaint),
+paintero started as a copy of HarshPaint (https://github.com/hvpathak/HarshPaint),
 MIT License, Copyright (c) 2026 HarshPaint contributors. See LICENSE.
 
 crates/core/src/selection.rs follows parts of PhotoCraft's selection algorithms

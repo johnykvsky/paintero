@@ -85,9 +85,9 @@ pub(super) fn drag(h: &mut Harness<'_, TestApp>, points: &[(f32, f32)], modifier
     h.step();
 }
 
-/// With PAINTRUST_SHOTS=folder, saves what the window looks like.
+/// With PAINTERO_SHOTS=folder, saves what the window looks like.
 pub(super) fn shot(h: &mut Harness<'_, TestApp>, name: &str) {
-    if let Some(dir) = std::env::var_os("PAINTRUST_SHOTS") {
+    if let Some(dir) = std::env::var_os("PAINTERO_SHOTS") {
         let image = h.render().unwrap();
         image.save(Path::new(&dir).join(name)).unwrap();
     }
@@ -736,7 +736,7 @@ fn all_asked() -> bool {
 #[test]
 fn merged_layers_are_never_lost_silently() {
     let dir = TempDir::new("layers");
-    let (png, project) = (dir.0.join("a.png"), dir.0.join("a.paintrust"));
+    let (png, project) = (dir.0.join("a.png"), dir.0.join("a.paintero"));
     io::save(&Document::new(40, 30, Rgba::WHITE).unwrap(), &png).unwrap();
     let mut h = start(dir.store(), Some(png.clone()));
     let ctx = h.ctx.clone();
@@ -997,7 +997,7 @@ fn a_late_paste_waits_until_nothing_is_in_the_way() {
 fn saving_with_fewer_colours_asks_first() {
     let dir = TempDir::new("fewer-colours");
     let png = dir.0.join("deep.png");
-    // Made by hand, because paintrust can't write such a file.
+    // Made by hand, because paintero can't write such a file.
     std::fs::write(&png, include_bytes!("sixteen-bit.png")).unwrap();
     let mut h = start(dir.store(), Some(png.clone()));
     h.get_by_label("16-bit picture: opened with 8 bits per colour");
@@ -1123,7 +1123,7 @@ fn safety_copies_are_made_while_minimised() {
         let slots = std::fs::read_dir(&folder).into_iter().flatten().flatten();
         slots
             .into_iter()
-            .any(|s| s.path().join("picture.paintrust").exists())
+            .any(|s| s.path().join("picture.paintero").exists())
     };
     while !copied() {
         assert!(start.elapsed().as_secs() < 20, "no copy");

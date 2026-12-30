@@ -762,7 +762,7 @@ pub const CATALOG: &[CommandSpec] = &[
         M::View,
         Some(S::ctrl(K::K)),
     )),
-    spec(C::About, "help.about", "About paintrust", M::Help, None),
+    spec(C::About, "help.about", "About paintero", M::Help, None),
 ];
 
 pub fn spec_of(command: Command) -> Option<&'static CommandSpec> {

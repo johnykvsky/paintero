@@ -1,5 +1,5 @@
 //! Opening and saving pictures. Flat formats (PNG, JPEG, WebP, BMP, GIF) are flattened on
-//! save; `.paintrust` keeps every layer. Every decode has size limits, and every save
+//! save; `.paintero` keeps every layer. Every decode has size limits, and every save
 //! is atomic (temp file + rename), so a failed save never destroys the old file.
 
 use std::collections::HashSet;
@@ -26,7 +26,7 @@ use crate::document::{Document, Layer, MAX_LAYERS};
 use crate::error::{Error, Result};
 use crate::exif;
 
-/// Largest file paintrust will read.
+/// Largest file paintero will read.
 pub const MAX_FILE_BYTES: u64 = 512 * 1024 * 1024;
 /// JPEG quality (1 to 100) unless another one is chosen: hardly any visible loss.
 pub const JPEG_QUALITY: u8 = 92;
@@ -53,7 +53,8 @@ impl FileKind {
             "bmp" => FileKind::Bmp,
             "gif" => FileKind::Gif,
             "webp" => FileKind::Webp,
-            "paintrust" => FileKind::Project,
+            // The app was called paintrust up to 0.0.6.
+            "paintero" | "paintrust" => FileKind::Project,
             _ => return None,
         })
     }
@@ -76,7 +77,7 @@ pub fn open(path: &Path) -> Result<Document> {
     let size = about.len();
     if size > MAX_FILE_BYTES {
         return Err(Error::Format(format!(
-            "the file is {} MB; paintrust opens files up to {} MB",
+            "the file is {} MB; paintero opens files up to {} MB",
             size / (1024 * 1024),
             MAX_FILE_BYTES / (1024 * 1024)
         )));
@@ -97,7 +98,7 @@ fn keep_details(doc: &mut Document, details: Option<Vec<u8>>) {
         .map(Into::into);
 }
 
-/// Whether the file holds more than one frame (GIF, WebP or PNG). paintrust reads only
+/// Whether the file holds more than one frame (GIF, WebP or PNG). paintero reads only
 /// the first, so saving over such a file would lose the rest.
 pub fn is_animated(path: &Path) -> bool {
     frames_follow(path).unwrap_or(false)
@@ -119,7 +120,7 @@ fn frames_follow(path: &Path) -> Result<bool> {
     })
 }
 
-/// Whether the file has 16 bits per colour. paintrust works with 8, so saving over such a
+/// Whether the file has 16 bits per colour. paintero works with 8, so saving over such a
 /// file would lose the finest shades. Of the types it opens, only PNG can have them.
 pub fn is_deep(path: &Path) -> bool {
     let colours = || -> Result<Option<ColorType>> {
@@ -252,7 +253,7 @@ pub fn save(doc: &Document, path: &Path) -> Result<()> {
 /// Like `save`; `jpeg_quality` matters only for JPEG files.
 pub fn save_with(doc: &Document, path: &Path, jpeg_quality: u8) -> Result<()> {
     let kind = FileKind::from_path(path).ok_or_else(|| {
-        Error::Format("choose a file type: .png, .jpg, .webp, .bmp, .gif or .paintrust".into())
+        Error::Format("choose a file type: .png, .jpg, .webp, .bmp, .gif or .paintero".into())
     })?;
     let bytes = if kind == FileKind::Jpeg {
         encode_jpeg(doc, jpeg_quality)?
@@ -262,7 +263,7 @@ pub fn save_with(doc: &Document, path: &Path, jpeg_quality: u8) -> Result<()> {
     write_atomically(path, &bytes)
 }
 
-/// Writes a `.paintrust` file fast rather than small, for automatic copies.
+/// Writes a `.paintero` file fast rather than small, for automatic copies.
 pub fn save_quickly(doc: &Document, path: &Path) -> Result<()> {
     write_atomically(path, &save_project(doc, true)?)
 }
@@ -334,7 +335,7 @@ fn encode_quickly(raster: &Raster) -> Result<Vec<u8>> {
     Ok(out)
 }
 
-// ---- .paintrust: a zip of manifest.json + one PNG per layer -----------------------
+// ---- .paintero: a zip of manifest.json + one PNG per layer -----------------------
 
 #[derive(Serialize, Deserialize)]
 struct Manifest {
@@ -355,7 +356,7 @@ struct LayerEntry {
 }
 
 fn zip_err(e: impl std::fmt::Display) -> Error {
-    Error::Format(format!("the .paintrust file is damaged: {e}"))
+    Error::Format(format!("the .paintero file is damaged: {e}"))
 }
 
 fn save_project(doc: &Document, quick: bool) -> Result<Vec<u8>> {
@@ -387,7 +388,7 @@ fn save_project(doc: &Document, quick: bool) -> Result<Vec<u8>> {
         zip.write_all(details)?;
     }
     let manifest = Manifest {
-        format: "paintrust".into(),
+        format: "paintero".into(),
         version: 1,
         width: doc.width(),
         height: doc.height(),
@@ -409,9 +410,10 @@ fn load_project(bytes: &[u8]) -> Result<Document> {
         entry.take(1024 * 1024).read_to_end(&mut json)?;
         serde_json::from_slice(&json).map_err(zip_err)?
     };
-    if manifest.format != "paintrust" || manifest.version != 1 {
+    let known = ["paintero", "paintrust"].contains(&manifest.format.as_str());
+    if !known || manifest.version != 1 {
         return Err(Error::Format(
-            "this .paintrust file was made by a newer paintrust".into(),
+            "this .paintero file was made by a newer paintero".into(),
         ));
     }
     check_size(u64::from(manifest.width), u64::from(manifest.height))?;
@@ -501,7 +503,7 @@ mod tests {
     use super::*;
 
     fn temp_folder(name: &str) -> std::path::PathBuf {
-        let name = format!("paintrust-test-{}-{name}", std::process::id());
+        let name = format!("paintero-test-{}-{name}", std::process::id());
         let folder = std::env::temp_dir().join(name);
         fs::create_dir_all(&folder).unwrap();
         folder
@@ -570,8 +572,8 @@ mod tests {
         assert_eq!((doc.width(), doc.height()), (20, 40)); // turned upright
         save(&doc, &file("b.jpg")).unwrap();
         // Also by way of a project, as after a crash.
-        save_quickly(&doc, &file("c.paintrust")).unwrap();
-        let project = open(&file("c.paintrust")).unwrap();
+        save_quickly(&doc, &file("c.paintero")).unwrap();
+        let project = open(&file("c.paintero")).unwrap();
         assert!(project == doc);
         save(&project, &file("d.jpg")).unwrap();
         for name in ["b.jpg", "d.jpg"] {
@@ -614,7 +616,7 @@ mod tests {
 
     #[test]
     fn animations_are_recognised_and_open_as_their_first_frame() {
-        let name = format!("paintrust-test-{}-frames.gif", std::process::id());
+        let name = format!("paintero-test-{}-frames.gif", std::process::id());
         let path = std::env::temp_dir().join(name);
         let frame = |c: [u8; 4]| image::Frame::new(RgbaImage::from_pixel(8, 6, image::Rgba(c)));
         let (red, blue) = ([255, 0, 0, 255], [0, 0, 255, 255]);
@@ -705,7 +707,7 @@ mod tests {
     }
 
     fn temp(name: &str) -> std::path::PathBuf {
-        std::env::temp_dir().join(format!("paintrust-test-{}-{name}", std::process::id()))
+        std::env::temp_dir().join(format!("paintero-test-{}-{name}", std::process::id()))
     }
 
     fn picture() -> Document {
@@ -738,7 +740,7 @@ mod tests {
     fn the_longest_pictures_save_or_say_why_not() {
         let folder = temp_folder("long");
         let doc = Document::new(MAX_SIDE, 1, Rgba::BLACK).unwrap();
-        for kind in ["png", "jpg", "bmp", "gif", "webp", "paintrust"] {
+        for kind in ["png", "jpg", "bmp", "gif", "webp", "paintero"] {
             let file = folder.join(format!("a.{kind}"));
             fs::write(&file, b"old").unwrap();
             match save(&doc, &file) {
@@ -768,10 +770,38 @@ mod tests {
     #[test]
     fn project_keeps_layers() {
         let doc = picture();
-        let path = temp("rt.paintrust");
+        let path = temp("rt.paintero");
         save(&doc, &path).unwrap();
         let back = open(&path).unwrap();
         assert_eq!(back, doc);
+        fs::remove_file(path).ok();
+    }
+
+    #[test]
+    fn projects_from_before_the_new_name_open() {
+        let doc = picture();
+        let new = encode(&doc, FileKind::Project).unwrap();
+        let mut from = zip::ZipArchive::new(Cursor::new(new)).unwrap();
+        let mut to = zip::ZipWriter::new(Cursor::new(Vec::new()));
+        for i in 0..from.len() {
+            let mut entry = from.by_index(i).unwrap();
+            let name = entry.name().unwrap().into_owned();
+            let mut bytes = Vec::new();
+            entry.read_to_end(&mut bytes).unwrap();
+            if name == MANIFEST {
+                let json = String::from_utf8(bytes).unwrap();
+                assert!(json.contains(r#""paintero""#));
+                bytes = json.replace("paintero", "paintrust").into_bytes();
+            }
+            to.start_file(name, zip::write::SimpleFileOptions::default())
+                .unwrap();
+            to.write_all(&bytes).unwrap();
+        }
+        let path = temp("old.paintrust");
+        fs::write(&path, to.finish().unwrap().into_inner()).unwrap();
+        assert_eq!(open(&path).unwrap(), doc);
+        save(&doc, &path).unwrap(); // Ctrl+S keeps working on it
+        assert_eq!(open(&path).unwrap(), doc);
         fs::remove_file(path).ok();
     }
 
@@ -784,8 +814,10 @@ mod tests {
         let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
         zip.start_file(MANIFEST, zip::write::SimpleFileOptions::default())
             .unwrap();
-        zip.write_all(br#"{"format":"paintrust","version":1,"width":99999,"height":1,"active":0,"layers":[]}"#)
-            .unwrap();
+        zip.write_all(
+            br#"{"format":"paintero","version":1,"width":99999,"height":1,"active":0,"layers":[]}"#,
+        )
+        .unwrap();
         let bytes = zip.finish().unwrap().into_inner();
         assert!(load_project(&bytes).is_err());
     }

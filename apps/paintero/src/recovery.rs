@@ -1,6 +1,6 @@
-//! Copies of unsaved pictures, for when paintrust or the computer stops unexpectedly.
+//! Copies of unsaved pictures, for when paintero or the computer stops unexpectedly.
 //!
-//! Every running paintrust has its own folder and holds a lock on a file in it. The
+//! Every running paintero has its own folder and holds a lock on a file in it. The
 //! system drops that lock when the program ends, however it ends, so a copy without a
 //! lock was left behind by a crash.
 
@@ -10,12 +10,14 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::JoinHandle;
 use std::time::{Duration, SystemTime};
 
-use paintrust_core::document::Document;
-use paintrust_core::io::Stamp;
-use paintrust_core::{Result, io};
+use paintero_core::document::Document;
+use paintero_core::io::Stamp;
+use paintero_core::{Result, io};
 use serde::{Deserialize, Serialize};
 
-const PICTURE: &str = "picture.paintrust";
+const PICTURE: &str = "picture.paintero";
+/// Its name up to 0.0.6.
+const OLD_PICTURE: &str = "picture.paintrust";
 const INFO: &str = "info.json";
 const LOCK: &str = "lock";
 
@@ -23,7 +25,7 @@ const LOCK: &str = "lock";
 struct Info {
     /// The file the picture was opened from or last saved to.
     path: Option<PathBuf>,
-    /// That file as paintrust knew it.
+    /// That file as paintero knew it.
     #[serde(default)]
     on_disk: Option<Stamp>,
 }
@@ -217,7 +219,7 @@ fn write(
     shared: &Mutex<Shared>,
     generation: u64,
 ) -> Result<()> {
-    let part = folder.join("part.paintrust");
+    let part = folder.join("part.paintero");
     let result = io::save_quickly(doc, &part);
     // Held while the files change places, so `forget` can't come in between.
     let shared = lock(shared);
@@ -238,6 +240,10 @@ fn leftover(folder: PathBuf) -> Option<Leftover> {
         folder,
         _lock: file,
     };
+    match fs::rename(slot.folder.join(OLD_PICTURE), slot.folder.join(PICTURE)) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => return None, // keep it as it is
+        _ => {}
+    }
     let age = |name: &str| {
         let changed = fs::metadata(slot.folder.join(name)).ok()?.modified().ok()?;
         Some(changed.elapsed().unwrap_or_default())
@@ -316,7 +322,7 @@ impl Schedule {
 mod tests {
     use super::*;
     use crate::store::tests::TempDir;
-    use paintrust_core::color::Rgba;
+    use paintero_core::color::Rgba;
 
     fn doc(size: u32) -> Document {
         Document::new(size, size, Rgba::WHITE).unwrap()
@@ -354,6 +360,24 @@ mod tests {
         c.close();
         assert!(c.leftovers().is_empty());
         assert_eq!(fs::read_dir(&dir.0).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn copies_from_before_the_new_name_are_found() {
+        let dir = TempDir::new("old-copy");
+        let new = || Recovery::new(Some(dir.0.clone()));
+        let mut a = new();
+        a.keep(doc(5), None, None);
+        settle(&mut a);
+        let folder = a.slot.as_ref().unwrap().folder.clone();
+        drop(a);
+        fs::rename(folder.join(PICTURE), folder.join(OLD_PICTURE)).unwrap();
+        let mut b = new();
+        let one = b.leftovers().remove(0);
+        assert_eq!(one.open().unwrap().width(), 5);
+        b.adopt(one);
+        b.close();
+        assert!(new().leftovers().is_empty());
     }
 
     #[test]

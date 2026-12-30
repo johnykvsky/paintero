@@ -2,15 +2,15 @@
 //! Everything is repeatable: the "random" numbers are the same every time.
 #![allow(clippy::unwrap_used, clippy::indexing_slicing)]
 
-use paintrust_core::canvas::Raster;
-use paintrust_core::color::Rgba;
-use paintrust_core::commands::{CATALOG, Command};
-use paintrust_core::document::Document;
-use paintrust_core::filters::Filter;
-use paintrust_core::io::{self, FileKind};
-use paintrust_core::session::{Button, Mods, Session};
-use paintrust_core::shapes::ShapeKind;
-use paintrust_core::toolbox::{Tool, Toolbox};
+use paintero_core::canvas::Raster;
+use paintero_core::color::Rgba;
+use paintero_core::commands::{CATALOG, Command};
+use paintero_core::document::Document;
+use paintero_core::filters::Filter;
+use paintero_core::io::{self, FileKind};
+use paintero_core::session::{Button, Mods, Session};
+use paintero_core::shapes::ShapeKind;
+use paintero_core::toolbox::{Tool, Toolbox};
 
 struct Random(u64);
 
@@ -52,13 +52,13 @@ fn damaged_files_never_crash() {
         ("webp", FileKind::Webp),
         ("gif", FileKind::Gif),
         ("bmp", FileKind::Bmp),
-        ("paintrust", FileKind::Project),
+        ("paintero", FileKind::Project),
     ];
     std::thread::scope(|s| {
         for (ending, kind) in kinds {
             let good = io::encode(&doc, kind).unwrap();
             s.spawn(move || {
-                let name = format!("paintrust-test-{}-bad.{ending}", std::process::id());
+                let name = format!("paintero-test-{}-bad.{ending}", std::process::id());
                 let path = std::env::temp_dir().join(name);
                 let mut random = Random::new(good.len() as u64);
                 for _ in 0..4000 {

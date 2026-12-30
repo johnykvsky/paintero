@@ -2646,7 +2646,7 @@ mod tests {
     fn exporting_an_unchanged_project_leaves_it_saved() {
         let mut s = session(4, 4);
         s.run(Command::LayerNew).unwrap();
-        s.s.mark_saved("a.paintrust".into());
+        s.s.mark_saved("a.paintero".into());
         s.s.mark_exported("a.png".into());
         assert!(!s.s.is_modified());
         // A flat file never holds the layers, not even after undoing.

@@ -1,11 +1,11 @@
-//! What paintrust remembers between runs: settings and recent files, in one small file.
+//! What paintero remembers between runs: settings and recent files, in one small file.
 
 use std::env;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
-use paintrust_core::io::write_atomically;
-use paintrust_core::toolbox::Settings;
+use paintero_core::io::write_atomically;
+use paintero_core::toolbox::Settings;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
@@ -76,7 +76,7 @@ impl Store {
                 .map(PathBuf::from)
                 .filter(|p| p.is_absolute())
                 .or_else(|| Some(PathBuf::from(env::var_os("HOME")?).join(fallback)))
-                .map(|p| p.join("paintrust"))
+                .map(|p| own_folder(&p))
         };
         Self::open(
             folder("XDG_CONFIG_HOME", ".config").as_deref(),
@@ -148,7 +148,7 @@ impl Store {
         self.write();
     }
 
-    /// Another paintrust window may have opened files meanwhile.
+    /// Another paintero window may have opened files meanwhile.
     fn refresh_recent(&mut self) {
         if let Some(json) = self.file.as_deref().and_then(|f| std::fs::read(f).ok()) {
             self.saved.recent = Saved::parse(&json).recent;
@@ -182,6 +182,15 @@ impl Store {
             Err(_) => {}
         }
     }
+}
+
+/// The app was called paintrust up to 0.0.6: its folder is taken over at the first start.
+fn own_folder(parent: &Path) -> PathBuf {
+    let (new, old) = (parent.join("paintero"), parent.join("paintrust"));
+    if !new.exists() && old.is_dir() && std::fs::rename(&old, &new).is_err() && !new.exists() {
+        return old; // can't be moved, but what's in it still counts
+    }
+    new
 }
 
 struct Unusable {
@@ -221,14 +230,14 @@ fn read(file: &Path) -> Result<Saved, Unusable> {
 #[cfg(test)]
 pub mod tests {
     use super::*;
-    use paintrust_core::color::Rgba;
+    use paintero_core::color::Rgba;
 
     /// A folder that is removed again after the test.
     pub struct TempDir(pub PathBuf);
 
     impl TempDir {
         pub fn new(name: &str) -> Self {
-            let name = format!("paintrust-test-{}-{name}", std::process::id());
+            let name = format!("paintero-test-{}-{name}", std::process::id());
             let dir = env::temp_dir().join(name);
             std::fs::create_dir_all(&dir).unwrap();
             Self(dir)
@@ -259,10 +268,27 @@ pub mod tests {
     }
 
     #[test]
+    fn the_folder_from_before_the_new_name_is_taken_over() {
+        let dir = TempDir::new("old-name");
+        let (new, old) = (dir.0.join("paintero"), dir.0.join("paintrust"));
+        assert_eq!(own_folder(&dir.0), new);
+        assert!(!new.exists());
+        std::fs::create_dir(&old).unwrap();
+        std::fs::write(old.join("settings.json"), br#"{"grid":true}"#).unwrap();
+        assert!(Store::open(Some(&own_folder(&dir.0)), None).saved.grid);
+        assert!(!old.exists());
+
+        // A folder that is there already is never replaced.
+        std::fs::create_dir(&old).unwrap();
+        assert_eq!(own_folder(&dir.0), new);
+        assert!(old.exists() && new.join("settings.json").exists());
+    }
+
+    #[test]
     fn damaged_parts_fall_back_alone() {
         let s =
             Saved::parse(br#"{"tools":{"size":9999,"hardness":0.5},"grid":"?","recent":["/a"]}"#);
-        assert_eq!(s.tools.size, paintrust_core::toolbox::MAX_BRUSH);
+        assert_eq!(s.tools.size, paintero_core::toolbox::MAX_BRUSH);
         assert_eq!((s.tools.hardness, s.grid, s.recent.len()), (0.5, false, 1));
         let s = Saved::parse(br#"{"tools":{"shape":"Teapot"},"dark":true}"#);
         assert_eq!(

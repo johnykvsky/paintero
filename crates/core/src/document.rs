@@ -7,7 +7,7 @@ use crate::color::{Rgba, mul_255, to_u8};
 use crate::error::{Error, Result};
 use crate::parallel::bands;
 
-/// Most layers a document may have (keeps memory and `.paintrust` files bounded).
+/// Most layers a document may have (keeps memory and `.paintero` files bounded).
 pub const MAX_LAYERS: usize = 64;
 
 #[derive(Debug, Clone, PartialEq)]

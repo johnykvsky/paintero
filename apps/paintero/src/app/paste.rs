@@ -6,9 +6,9 @@ use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use std::time::{Duration, Instant};
 
 use eframe::egui;
-use paintrust_core::canvas::Raster;
-use paintrust_core::io::{self, FileKind};
-use paintrust_core::{Error, Result};
+use paintero_core::canvas::Raster;
+use paintero_core::io::{self, FileKind};
+use paintero_core::{Error, Result};
 
 /// Quick answers come without a message flashing up first.
 const QUIET: Duration = Duration::from_millis(500);

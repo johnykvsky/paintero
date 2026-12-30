@@ -1,7 +1,7 @@
 //! The window for adjustments and effects, with the result shown on the picture.
 
 use eframe::egui::{self, Align2, Sense, pos2, vec2};
-use paintrust_core::filters::{self, Filter, MAX_BLOCK, MAX_RADIUS};
+use paintero_core::filters::{self, Filter, MAX_BLOCK, MAX_RADIUS};
 
 use super::panels::{keep_keyboard, main_or_cancel, slider};
 use super::{Dialog, PaintApp};

@@ -1,11 +1,11 @@
-//! Fonts the computer already has, on Windows and Linux. paintrust ships
+//! Fonts the computer already has, on Windows and Linux. paintero ships
 //! no font files: the interface and the Text tool use these, and fall back to
 //! egui's built-in font when none are found.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use paintrust_core::text::Face;
+use paintero_core::text::Face;
 
 /// Families to start with, best first.
 const DEFAULTS: &[&str] = &[

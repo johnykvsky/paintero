@@ -1,5 +1,5 @@
 //! The egui shell: draws the session and turns clicks, drags and key presses into
-//! catalog commands and pointer events. Painting logic lives in `paintrust-core`.
+//! catalog commands and pointer events. Painting logic lives in `paintero-core`.
 
 use std::borrow::Cow;
 use std::cmp::Reverse;
@@ -12,18 +12,18 @@ use eframe::egui::{
     self, Align, Align2, Color32, ColorImage, CursorIcon, KeyboardShortcut, Layout, Modifiers,
     Pos2, Rect as ERect, Sense, Stroke, TextureHandle, TextureOptions, Vec2, pos2, vec2,
 };
-use paintrust_core::canvas::{Raster, Rect};
-use paintrust_core::color::{PAINT_PALETTE, Rgba};
-use paintrust_core::commands::{self, CATALOG, Command, Key, Menu, Shortcut};
-use paintrust_core::document::Document;
-use paintrust_core::filters::Filter;
-use paintrust_core::io::{self, FileKind};
-use paintrust_core::selection::{MAX_FEATHER, MAX_GROWTH, SelectMode};
-use paintrust_core::session::{Button, Feedback, Mods, Outline, Session};
-use paintrust_core::shapes::{ShapeKind, ShapeStyle};
-use paintrust_core::text;
-use paintrust_core::toolbox::{MAX_BRUSH, Tool, Toolbox};
-use paintrust_core::transform::{Handle, TransformBox};
+use paintero_core::canvas::{Raster, Rect};
+use paintero_core::color::{PAINT_PALETTE, Rgba};
+use paintero_core::commands::{self, CATALOG, Command, Key, Menu, Shortcut};
+use paintero_core::document::Document;
+use paintero_core::filters::Filter;
+use paintero_core::io::{self, FileKind};
+use paintero_core::selection::{MAX_FEATHER, MAX_GROWTH, SelectMode};
+use paintero_core::session::{Button, Feedback, Mods, Outline, Session};
+use paintero_core::shapes::{ShapeKind, ShapeStyle};
+use paintero_core::text;
+use paintero_core::toolbox::{MAX_BRUSH, Tool, Toolbox};
+use paintero_core::transform::{Handle, TransformBox};
 use rfd::MessageDialogResult;
 
 use crate::icons::Icons;
@@ -42,14 +42,14 @@ use paste::Pasting;
 
 /// Everything still fits at this size.
 pub const MIN_WINDOW: [f32; 2] = [800.0, 560.0];
-pub const APP_NAME: &str = "paintrust";
+pub const APP_NAME: &str = "paintero";
 /// For the title bar and the About window.
-pub const NAME_AND_VERSION: &str = concat!("paintrust ", env!("CARGO_PKG_VERSION"));
+pub const NAME_AND_VERSION: &str = concat!("paintero ", env!("CARGO_PKG_VERSION"));
 const ZOOMS: [f32; 13] = [
     0.125, 0.25, 0.5, 1.0, 2.0, 3.0, 4.0, 6.0, 8.0, 12.0, 16.0, 24.0, 32.0,
 ];
 /// A deferred change to the session, applied after a dialog closes.
-type SessionEdit = Box<dyn FnOnce(&mut Session, &Toolbox) -> paintrust_core::Result<()>>;
+type SessionEdit = Box<dyn FnOnce(&mut Session, &Toolbox) -> paintero_core::Result<()>>;
 
 /// Lines and handles drawn over the picture.
 const ACCENT: Color32 = Color32::from_rgb(0x2b, 0x9c, 0x86);
@@ -157,7 +157,7 @@ enum Dialog {
     },
     Adjust(Adjust),
     Jpeg(jpeg::Jpeg),
-    /// Pictures that were unsaved when paintrust stopped unexpectedly.
+    /// Pictures that were unsaved when paintero stopped unexpectedly.
     Recover(Vec<Leftover>),
 }
 
@@ -476,7 +476,7 @@ impl PaintApp {
         }
     }
 
-    fn report(&mut self, result: paintrust_core::Result<()>) {
+    fn report(&mut self, result: paintero_core::Result<()>) {
         if let Err(e) = result {
             self.status = Some(capitalise(&e.to_string()));
         }
@@ -663,7 +663,7 @@ impl PaintApp {
             .as_deref()
             .filter(|p| FileKind::from_path(p).is_some_and(|k| k.keeps_layers() || !layered))
             .and_then(|p| Some(p.extension()?.to_string_lossy().into_owned()));
-        let ext = known.unwrap_or_else(|| if layered { "paintrust" } else { "png" }.to_owned());
+        let ext = known.unwrap_or_else(|| if layered { "paintero" } else { "png" }.to_owned());
         let folder = self.usual_folder();
         let Some(mut path) = ask::where_to_save(folder.as_deref(), &format!("{stem}.{ext}")) else {
             return false;
@@ -753,7 +753,7 @@ impl PaintApp {
                 self.store.add_recent(&path);
                 let status = if flattened {
                     self.session.mark_exported(path);
-                    "Saved with merged layers. To keep the layers, also save as .paintrust"
+                    "Saved with merged layers. To keep the layers, also save as .paintero"
                 } else {
                     self.session.mark_saved(path);
                     self.recovery.forget();
@@ -784,7 +784,7 @@ impl PaintApp {
             let only_layers = self.session.only_layers_unsaved();
             let question = if only_layers {
                 format!(
-                    "{name} is saved, but with its layers merged. Do you also want to save a paintrust project that keeps the layers?"
+                    "{name} is saved, but with its layers merged. Do you also want to save a paintero project that keeps the layers?"
                 )
             } else {
                 format!("Do you want to save changes to {name}?")
@@ -862,7 +862,7 @@ impl PaintApp {
         ctx.request_repaint_after(pasting.next_look());
     }
 
-    fn paste_piece(&mut self, piece: paintrust_core::Result<Raster>) {
+    fn paste_piece(&mut self, piece: paintero_core::Result<Raster>) {
         match self.session.check_shown().and(piece) {
             Ok(piece) => {
                 let v = &self.view;
@@ -1604,7 +1604,7 @@ impl PaintApp {
                     .collapsible(false)
                     .resizable(false)
                     .show(ctx, |ui| {
-                        ui.label("paintrust stopped unexpectedly, but kept these pictures:");
+                        ui.label("paintero stopped unexpectedly, but kept these pictures:");
                         ui.add_space(6.0);
                         // Enter opens the newest one, which comes first.
                         if panels::enter_pressed(ui) && !found.is_empty() {
@@ -1892,7 +1892,7 @@ fn size_window(
         .collapsible(false)
         .resizable(false)
         .show(ctx, |ui| {
-            let max = paintrust_core::canvas::MAX_SIDE;
+            let max = paintero_core::canvas::MAX_SIDE;
             let (old_w, old_h) = (*w, *h);
             egui::Grid::new(title).num_columns(2).show(ui, |ui| {
                 ui.label("Width");

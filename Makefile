@@ -2,7 +2,7 @@
 #   make build && sudo make install PREFIX=/usr/local
 CARGO  ?= cargo
 PREFIX ?= $(HOME)/.local
-BIN := target/release/paintrust
+BIN := target/release/paintero
 BINDIR  := $(DESTDIR)$(PREFIX)/bin
 APPDIR  := $(DESTDIR)$(PREFIX)/share/applications
 HICOLOR := $(DESTDIR)$(PREFIX)/share/icons/hicolor
@@ -36,23 +36,25 @@ help: ## Show this list
 	@awk -F ':.*## ' '/^[a-z]+:.*## / {printf "  make %-10s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 
 run: ## Build and start the app (make run FILE=picture.png)
-	$(CARGO) run --release -p paintrust -- $(if $(FILE),"$(FILE)")
+	$(CARGO) run --release -p paintero -- $(if $(FILE),"$(FILE)")
 
 build: ## Build the optimised app
-	$(CARGO) build --release --locked -p paintrust
+	$(CARGO) build --release --locked -p paintero
 
 install: ## Build and install the app, menu entry and icon
 	$(not_root_home)
 	$(build_unless_root)
-	install -Dm755 $(BIN) "$(BINDIR)/paintrust"
-	install -Dm644 packaging/paintrust.desktop "$(APPDIR)/paintrust.desktop"
-	sed -i 's|^Exec=paintrust|Exec=$(PREFIX)/bin/paintrust|' "$(APPDIR)/paintrust.desktop"
-	install -Dm644 assets/icon-256.png "$(HICOLOR)/256x256/apps/paintrust.png"
+	@# The app was called paintrust up to 0.0.6.
+	rm -f "$(BINDIR)/paintrust" "$(APPDIR)/paintrust.desktop" "$(HICOLOR)/256x256/apps/paintrust.png"
+	install -Dm755 $(BIN) "$(BINDIR)/paintero"
+	install -Dm644 packaging/paintero.desktop "$(APPDIR)/paintero.desktop"
+	sed -i 's|^Exec=paintero|Exec=$(PREFIX)/bin/paintero|' "$(APPDIR)/paintero.desktop"
+	install -Dm644 assets/icon-256.png "$(HICOLOR)/256x256/apps/paintero.png"
 	$(refresh)
 
 uninstall: ## Remove what install added
 	$(not_root_home)
-	rm -f "$(BINDIR)/paintrust" "$(APPDIR)/paintrust.desktop" "$(HICOLOR)/256x256/apps/paintrust.png"
+	rm -f "$(BINDIR)/paintero" "$(APPDIR)/paintero.desktop" "$(HICOLOR)/256x256/apps/paintero.png"
 	$(refresh)
 
 test: ## Run all tests

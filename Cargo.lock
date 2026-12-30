@@ -1905,15 +1905,15 @@ dependencies = [
 ]
 
 [[package]]
-name = "paintrust"
-version = "0.0.6"
+name = "paintero"
+version = "0.0.7"
 dependencies = [
  "arboard",
  "eframe",
  "egui_kittest",
  "fontdb",
  "futures-util",
- "paintrust-core",
+ "paintero-core",
  "rfd",
  "serde",
  "serde_json",
@@ -1921,8 +1921,8 @@ dependencies = [
 ]
 
 [[package]]
-name = "paintrust-core"
-version = "0.0.6"
+name = "paintero-core"
+version = "0.0.7"
 dependencies = [
  "ab_glyph",
  "epaint_default_fonts",

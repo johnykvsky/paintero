@@ -1,17 +1,17 @@
 //! Prints how long common actions take on a 4K picture:
-//! `cargo run --release -p paintrust-core --example speed`
+//! `cargo run --release -p paintero-core --example speed`
 #![allow(clippy::unwrap_used)]
 
 use std::time::Instant;
 
-use paintrust_core::canvas::Rect;
-use paintrust_core::color::Rgba;
-use paintrust_core::commands::Command;
-use paintrust_core::document::Document;
-use paintrust_core::filters::Filter;
-use paintrust_core::session::{Button, Mods, Session};
-use paintrust_core::toolbox::{Tool, Toolbox};
-use paintrust_core::transform::Handle;
+use paintero_core::canvas::Rect;
+use paintero_core::color::Rgba;
+use paintero_core::commands::Command;
+use paintero_core::document::Document;
+use paintero_core::filters::Filter;
+use paintero_core::session::{Button, Mods, Session};
+use paintero_core::toolbox::{Tool, Toolbox};
+use paintero_core::transform::Handle;
 
 /// Milliseconds for `f` plus redrawing what it changed, as the app would.
 fn time(s: &mut Session, t: &mut Toolbox, f: impl FnOnce(&mut Session, &mut Toolbox)) -> f64 {
@@ -139,8 +139,8 @@ fn main() {
         let start = Instant::now();
         let copy = s.doc.clone();
         let cloned = start.elapsed().as_secs_f64() * 1000.0;
-        let file = std::env::temp_dir().join("paintrust-speed.paintrust");
-        paintrust_core::io::save_quickly(&copy, &file).unwrap();
+        let file = std::env::temp_dir().join("paintero-speed.paintero");
+        paintero_core::io::save_quickly(&copy, &file).unwrap();
         let total = start.elapsed().as_secs_f64() * 1000.0;
         std::fs::remove_file(&file).unwrap();
         println!("safety copy: {cloned:.1} ms pause, {total:.0} ms in the background");

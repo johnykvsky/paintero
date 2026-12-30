@@ -42,7 +42,7 @@ jobs:
             echo "::error::v$version exists already: raise the version in Cargo.toml"; exit 1
           fi
           echo "VERSION=$version" >> "$GITHUB_ENV"
-          echo "NAME=paintrust-$version-linux-x86_64" >> "$GITHUB_ENV"
+          echo "NAME=paintero-$version-linux-x86_64" >> "$GITHUB_ENV"
 
       - name: Install Rust
         run: |
@@ -54,9 +54,9 @@ jobs:
         run: |
           make install DESTDIR="$PWD/dist/$NAME" PREFIX=
           # `make install` writes the full path of the program, which is not known here.
-          install -m644 packaging/paintrust.desktop "dist/$NAME/share/applications/"
-          # NOTICE has the licenses of the code and icons that paintrust builds on.
-          install -Dm644 -t "dist/$NAME/share/licenses/paintrust" LICENSE NOTICE
+          install -m644 packaging/paintero.desktop "dist/$NAME/share/applications/"
+          # NOTICE has the licenses of the code and icons that paintero builds on.
+          install -Dm644 -t "dist/$NAME/share/licenses/paintero" LICENSE NOTICE
           cd dist
           tar --owner=0 --group=0 -czf "$NAME.tar.gz" "$NAME"
           sha256sum "$NAME.tar.gz" > "$NAME.tar.gz.sha256"
@@ -67,7 +67,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "v$VERSION" "dist/$NAME.tar.gz" "dist/$NAME.tar.gz.sha256" \
-            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "paintrust $VERSION" --generate-notes
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "paintero $VERSION" --generate-notes
 
       - name: Delete old releases
         env:
