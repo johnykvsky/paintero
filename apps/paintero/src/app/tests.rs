@@ -7,6 +7,8 @@ use std::rc::Rc;
 
 use crate::store::tests::TempDir;
 
+use super::ask::Answer;
+
 /// An app that neither reads nor writes any files of its own.
 pub(super) fn app() -> Harness<'static, TestApp> {
     start(Store::open(None, None), None)
@@ -27,6 +29,17 @@ impl std::ops::Deref for TestApp {
 impl std::ops::DerefMut for TestApp {
     fn deref_mut(&mut self) -> &mut PaintApp {
         self.0.as_mut().unwrap()
+    }
+}
+
+/// Nothing may go unnoticed: every message and question has to be dealt with.
+impl Drop for TestApp {
+    fn drop(&mut self) {
+        if let Some(app) = self.0.as_ref().filter(|_| !std::thread::panicking()) {
+            assert!(app.messages.is_empty(), "{:?}", app.messages);
+            let question = app.question.as_ref().map(|q| &q.text);
+            assert!(question.is_none(), "{question:?}");
+        }
     }
 }
 
@@ -396,8 +409,7 @@ fn new_pictures_can_be_transparent() {
         let (erased, untouched) = (doc.sample(400, 300), doc.sample(5, 5));
         assert_eq!(untouched, Some(background));
         assert_eq!(erased.map(|c| c.a), Some(background.a));
-        answer(&[("save changes", MessageDialogResult::No)]);
-        assert!(h.state_mut().confirm_discard());
+        assert!(closes(h.state_mut(), &[("save changes", Answer::No)]));
         h.state_mut().show_picture(Session::default());
         h.run();
     }
@@ -596,7 +608,7 @@ fn unsaved_work_survives_a_crash() {
     assert!(s.doc == painted && s.is_modified());
     assert_eq!(s.path.as_deref(), Some(file.as_path()));
     // Saving makes the copy unnecessary.
-    assert!(h.state_mut().save());
+    assert!(h.state_mut().save(None));
     drop(h);
     let h = start(dir.store(), None);
     assert!(h.state().dialog.is_none());
@@ -725,12 +737,23 @@ fn opening_an_animation_says_so() {
     h.get_by_label("Animated picture: only the first frame was opened");
 }
 
-pub(super) fn answer(answers: &[(&'static str, MessageDialogResult)]) {
-    ask::scripted::ANSWERS.with_borrow_mut(|a| a.extend(answers.iter().cloned()));
+/// Answers the open question, which must contain `expected`.
+pub(super) fn answer(app: &mut PaintApp, expected: &str, answer: Answer) {
+    let text = app.question.as_ref().map(|q| q.text.clone());
+    let text = text.unwrap_or_else(|| panic!("not asked: {expected}"));
+    assert!(text.contains(expected), "{text}");
+    app.answer(answer);
 }
 
-fn all_asked() -> bool {
-    ask::scripted::ANSWERS.with_borrow(|a| a.is_empty())
+/// Whether the window would close after exactly these questions and answers.
+fn closes(app: &mut PaintApp, answers: &[(&str, Answer)]) -> bool {
+    app.leave(Next::Close);
+    for (expected, given) in answers {
+        assert!(!app.allow_close);
+        answer(app, expected, *given);
+    }
+    assert!(app.question.is_none());
+    std::mem::take(&mut app.allow_close)
 }
 
 #[test]
@@ -742,30 +765,28 @@ fn merged_layers_are_never_lost_silently() {
     let ctx = h.ctx.clone();
     let app = &mut **h.state_mut();
     app.run(Command::LayerNew, &ctx);
-    assert!(app.save()); // no question while working
+    assert!(app.save(None)); // no question while working
     assert_eq!(io::open(&png).unwrap().layers().len(), 1);
     assert!(app.session.is_modified());
 
-    answer(&[("layers merged", MessageDialogResult::Cancel)]);
-    assert!(!app.confirm_discard());
-    answer(&[("layers merged", MessageDialogResult::No)]);
-    assert!(app.confirm_discard());
+    assert!(!closes(app, &[("layers merged", Answer::Cancel)]));
+    assert!(closes(app, &[("layers merged", Answer::No)]));
     // After another change there are two things to ask about.
     app.run(Command::InvertColors, &ctx);
     app.run(Command::LayerNew, &ctx);
-    answer(&[
-        ("save changes", MessageDialogResult::Yes),
-        ("layers merged", MessageDialogResult::Yes),
-    ]);
     ask::scripted::PLACES.with_borrow_mut(|p| p.push_back(project.clone()));
-    assert!(app.confirm_discard() && all_asked());
+    let both = [
+        ("save changes", Answer::Yes),
+        ("layers merged", Answer::Yes),
+    ];
+    assert!(closes(app, &both));
     assert!(!app.session.is_modified());
     assert_eq!(io::open(&project).unwrap().layers().len(), 3);
     // Exporting a project leaves the project as the file to save to.
     app.run(Command::LayerNew, &ctx);
-    assert!(app.save_to(png));
+    assert!(app.save_to(png, None));
     assert_eq!(app.session.path.as_ref(), Some(&project));
-    assert!(app.save() && !app.session.is_modified());
+    assert!(app.save(None) && !app.session.is_modified());
 }
 
 #[test]
@@ -778,20 +799,21 @@ fn changes_by_other_programs_are_noticed() {
     let ctx = h.ctx.clone();
     let app = &mut **h.state_mut();
     app.run(Command::InvertColors, &ctx);
-    assert!(app.save()); // our own saves are no surprise
+    assert!(app.save(None)); // our own saves are no surprise
     app.run(Command::InvertColors, &ctx);
     let theirs = doc(Rgba::rgb(1, 2, 3));
     std::fs::write(&file, io::encode(&theirs, FileKind::Png).unwrap()).unwrap();
 
-    answer(&[("another program", MessageDialogResult::Cancel)]);
-    assert!(!app.save() && app.session.is_modified());
-    answer(&[("another program", MessageDialogResult::No)]);
+    assert!(!app.save(None));
+    answer(app, "another program", Answer::Cancel);
+    assert!(app.session.is_modified());
     ask::scripted::PLACES.with_borrow_mut(|p| p.push_back(other.clone()));
-    assert!(app.save() && all_asked());
+    assert!(!app.save(None));
+    answer(app, "another program", Answer::No);
     assert!(io::open(&file).unwrap() == theirs);
     assert!(io::open(&other).unwrap() == doc(Rgba::WHITE));
     std::fs::remove_file(&other).unwrap();
-    assert!(app.save()); // a deleted file is simply written again
+    assert!(app.save(None)); // a deleted file is simply written again
 }
 
 #[test]
@@ -832,7 +854,7 @@ fn jpeg_quality_is_asked_and_kept_for_the_picture() {
     h.run();
     let small = size(&second);
     assert!(small < size(&first));
-    assert!(h.state_mut().save());
+    assert!(h.state_mut().save(None));
     assert_eq!(size(&second), small);
 
     // Esc writes nothing.
@@ -850,8 +872,7 @@ fn jpeg_quality_is_asked_and_kept_for_the_picture() {
     app.run(Command::InvertColors, &ctx);
     app.run(Command::InvertColors, &ctx);
     let fourth = place("fourth.jpg");
-    answer(&[("save changes", MessageDialogResult::Yes)]);
-    assert!(app.confirm_discard() && all_asked());
+    assert!(closes(app, &[("save changes", Answer::Yes)]));
     assert_eq!(app.session.jpeg_quality, None);
     let expected = io::encode_jpeg(&app.session.doc, io::JPEG_QUALITY).unwrap();
     assert_eq!(std::fs::read(&fourth).unwrap(), expected);
@@ -867,11 +888,12 @@ fn saving_over_an_animation_asks_first() {
     std::fs::write(&file, bytes).unwrap();
     let mut h = start(dir.store(), Some(file.clone()));
     let app = &mut **h.state_mut();
-    answer(&[("is animated", MessageDialogResult::Cancel)]);
-    assert!(!app.save());
+    assert!(!app.save(None));
+    answer(app, "is animated", Answer::Cancel);
     assert_eq!(std::fs::read(&file).unwrap(), bytes);
-    answer(&[("is animated", MessageDialogResult::Yes)]);
-    assert!(app.save() && app.save() && all_asked()); // asked only once
+    assert!(!app.save(None));
+    answer(app, "is animated", Answer::Yes);
+    assert!(app.save(None)); // asked only once
 }
 
 #[test]
@@ -1002,25 +1024,28 @@ fn saving_with_fewer_colours_asks_first() {
     let mut h = start(dir.store(), Some(png.clone()));
     h.get_by_label("16-bit picture: opened with 8 bits per colour");
     let app = &mut **h.state_mut();
-    answer(&[("16 bits", MessageDialogResult::Cancel)]);
-    assert!(!app.save());
+    assert!(!app.save(None));
+    answer(app, "16 bits", Answer::Cancel);
     assert_eq!(
         std::fs::read(&png).unwrap(),
         include_bytes!("sixteen-bit.png")
     );
-    answer(&[("16 bits", MessageDialogResult::Yes)]);
-    assert!(app.save() && app.save() && all_asked()); // asked only once
+    assert!(!app.save(None));
+    answer(app, "16 bits", Answer::Yes);
+    assert!(app.save(None)); // asked only once
 
     let gif = dir.0.join("a.gif");
-    assert!(app.save_to(gif.clone())); // one colour fits
+    assert!(app.save_to(gif.clone(), None)); // one colour fits
     let layer = &mut app.session.doc.layer_mut(0).unwrap().raster;
     layer.set(1, 1, Rgba::BLACK.with_alpha(100));
     let before = std::fs::read(&gif).unwrap();
-    answer(&[("256 colours", MessageDialogResult::Cancel)]);
-    assert!(!app.save_to(gif.clone()));
+    assert!(!app.save_to(gif.clone(), None));
+    answer(app, "256 colours", Answer::Cancel);
     assert_eq!(std::fs::read(&gif).unwrap(), before);
-    answer(&[("256 colours", MessageDialogResult::Yes)]);
-    assert!(app.save_to(gif.clone()) && app.save_to(gif) && all_asked());
+    assert!(!app.save_to(gif.clone(), None));
+    answer(app, "256 colours", Answer::Yes);
+    assert_ne!(std::fs::read(&gif).unwrap(), before);
+    assert!(app.save_to(gif, None)); // asked only once
 }
 
 #[test]
@@ -1100,14 +1125,101 @@ fn closing_a_minimised_window_asks_about_unsaved_work() {
     let cancelled = |commands: &[_]| commands.contains(&egui::ViewportCommand::CancelClose);
     let mut h = app();
     drag(&mut h, &[(50.0, 50.0), (300.0, 200.0)], Modifiers::NONE);
-    answer(&[("save changes", MessageDialogResult::Cancel)]);
     let commands = while_minimised(&mut h, true);
-    assert!(cancelled(&commands) && all_asked());
+    assert!(cancelled(&commands));
     assert!(commands.contains(&egui::ViewportCommand::Minimized(false)));
-    assert!(h.state().session.is_modified());
+    // Asking to close once more keeps the question open.
+    assert!(cancelled(&while_minimised(&mut h, true)));
+    answer(h.state_mut(), "save changes", Answer::Cancel);
+    assert!(h.state().session.is_modified() && !h.state().allow_close);
 
-    answer(&[("save changes", MessageDialogResult::No)]);
-    assert!(!cancelled(&while_minimised(&mut h, true)) && all_asked());
+    assert!(cancelled(&while_minimised(&mut h, true)));
+    answer(h.state_mut(), "save changes", Answer::No);
+    assert!(!cancelled(&while_minimised(&mut h, true)));
+}
+
+/// The commands the window was sent in the last frame.
+fn sent(h: &Harness<'_, TestApp>) -> Vec<egui::ViewportCommand> {
+    let root = h.output().viewport_output.get(&egui::ViewportId::ROOT);
+    root.map(|v| v.commands.clone()).unwrap_or_default()
+}
+
+fn request_close(h: &mut Harness<'_, TestApp>) {
+    let window = h.input_mut().viewports.entry(egui::ViewportId::ROOT);
+    window.or_default().events.push(egui::ViewportEvent::Close);
+    h.step();
+    let window = h.input_mut().viewports.entry(egui::ViewportId::ROOT);
+    window.or_default().events.clear();
+}
+
+#[test]
+fn closing_with_unsaved_work_asks_in_the_window_and_then_closes() {
+    use egui::ViewportCommand::{CancelClose, Close};
+    let dir = TempDir::new("closing");
+    let file = dir.0.join("a.png");
+    io::save(&Document::new(400, 300, Rgba::WHITE).unwrap(), &file).unwrap();
+    // What to press, whether the window closes, and whether the file is saved.
+    let ways = [
+        ("Cancel", false, false),
+        ("Don't save", true, false),
+        ("Save", true, true),
+    ];
+    for (button, closes, saves) in ways {
+        let before = std::fs::read(&file).unwrap();
+        let mut h = start(dir.store(), Some(file.clone()));
+        drag(&mut h, &[(50.0, 50.0), (300.0, 200.0)], Modifiers::NONE);
+        request_close(&mut h);
+        assert!(sent(&h).contains(&CancelClose));
+        h.run();
+        h.get_by_label_contains("save changes to a.png");
+        shot(&mut h, "closing.png");
+        // Nothing else happens meanwhile.
+        drag(&mut h, &[(50.0, 200.0), (300.0, 50.0)], Modifiers::NONE);
+        assert_eq!(h.state().session.history().len(), 1);
+
+        h.get_by_label(button).click();
+        let mut commands = Vec::new();
+        for _ in 0..4 {
+            h.step();
+            commands.extend(sent(&h));
+        }
+        assert_eq!(commands.contains(&Close), closes, "{button}");
+        assert_eq!(std::fs::read(&file).unwrap() != before, saves, "{button}");
+        assert!(h.query_by_label_contains("save changes to").is_none());
+        if closes {
+            request_close(&mut h);
+            assert!(!sent(&h).contains(&CancelClose), "{button}");
+        }
+    }
+}
+
+#[test]
+fn enter_saves_and_escape_keeps_the_window_open() {
+    let dir = TempDir::new("closing-keys");
+    let file = dir.0.join("a.png");
+    io::save(&Document::new(400, 300, Rgba::WHITE).unwrap(), &file).unwrap();
+    let mut h = start(dir.store(), Some(file));
+    drag(&mut h, &[(50.0, 50.0), (300.0, 200.0)], Modifiers::NONE);
+    for (key, closes) in [(egui::Key::Escape, false), (egui::Key::Enter, true)] {
+        request_close(&mut h);
+        h.run();
+        h.key_press(key);
+        h.run();
+        assert!(h.state().question.is_none());
+        assert_eq!(h.state().allow_close, closes);
+        assert_eq!(h.state().session.is_modified(), !closes);
+    }
+}
+
+#[test]
+fn errors_are_shown_in_the_window() {
+    let dir = TempDir::new("errors");
+    let mut h = start(dir.store(), Some(dir.0.join("missing.png")));
+    h.get_by_label_contains("Could not open");
+    shot(&mut h, "error.png");
+    h.get_by_label("OK").click();
+    h.run();
+    assert!(!h.state().is_asking());
 }
 
 #[test]

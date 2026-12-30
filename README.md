@@ -4,7 +4,7 @@ A small, fast paint app for Linux, written in Rust. It draws no animations and o
 redraws when something changes.
 
 [![CI](https://github.com/johnykvsky/paintero/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/johnykvsky/paintero/actions/workflows/ci.yml)
-![Version](https://img.shields.io/badge/version-v0.0.7-brightgreen)
+![Version](https://img.shields.io/badge/version-v0.0.8-brightgreen)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 ![Rust 1.95+](https://img.shields.io/badge/rust-1.95%2B-orange)
 ![GUI](https://img.shields.io/badge/GUI-egui%20%2F%20eframe-blue)

@@ -67,7 +67,7 @@ impl PaintApp {
         if save {
             self.session.jpeg_quality = Some(j.quality);
             self.store.saved.jpeg_quality = Some(j.quality);
-            self.save_to(j.path);
+            self.save_to(j.path, None);
         } else if !cancel {
             self.dialog = Some(Dialog::Jpeg(j));
         }

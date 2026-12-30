@@ -1,5 +1,6 @@
 //! Small things that would annoy: every test here is about one of them.
 
+use super::ask::Answer;
 use super::tests::{TestApp, answer, app, drag, screen, start};
 use super::*;
 use crate::store::tests::TempDir;
@@ -146,8 +147,8 @@ fn a_name_without_type_never_overwrites_unasked() {
         ask::scripted::PLACES.with_borrow_mut(|p| p.push_back(path));
     };
     place("cat v1.2");
-    answer(&[("already exists", MessageDialogResult::Cancel)]);
     h.state_mut().run(Command::SaveAs, &ctx);
+    answer(h.state_mut(), "already exists", Answer::Cancel);
     assert_eq!(std::fs::read(&old).unwrap(), b"precious");
     place("dog v1.2");
     h.state_mut().run(Command::SaveAs, &ctx);
@@ -166,7 +167,7 @@ fn undoing_back_to_the_saved_picture_leaves_nothing_to_save() {
     h.state_mut().session.redo();
     assert!(h.state().session.is_modified());
     let file = dir.0.join("a.png");
-    assert!(h.state_mut().save_to(file));
+    assert!(h.state_mut().save_to(file, None));
     assert!(!h.state().session.is_modified());
     h.state_mut().session.undo();
     assert!(h.state().session.is_modified());
@@ -441,7 +442,6 @@ fn use_the_window_randomly(seed: u64, rounds: usize) {
         .collect();
     let mut h = app();
     let ctx = h.ctx.clone();
-    ask::scripted::CALM.set(true);
     let clean = Document::new(160, 100, Rgba::WHITE).unwrap();
     h.state_mut()
         .show_picture(Session::new(clean.clone(), None));
@@ -506,7 +506,11 @@ fn use_the_window_randomly(seed: u64, rounds: usize) {
             _ => h.event(egui::Event::Text("Hi 7".to_owned())),
         }
         h.step();
-        let app = h.state();
+        let app = h.state_mut();
+        app.question = None;
+        while let Some(message) = app.messages.pop_front() {
+            assert!(message == ABOUT, "{message}");
+        }
         assert!(app.view.zoom.is_finite() && app.view.offset.x.is_finite());
     }
     // Close what's open, let everything go, and go all the way back.

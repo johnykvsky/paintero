@@ -435,7 +435,7 @@ impl PaintApp {
         };
         // Another tool or layer would end the adjustment being tried out, and dialogs
         // are about the picture as it was when they opened.
-        let locked = self.session.is_adjusting() || self.dialog.is_some();
+        let locked = self.session.is_adjusting() || self.window_open();
         let mut clicked = None;
         egui::Panel::top("menu")
             .frame(frame(8, 4))

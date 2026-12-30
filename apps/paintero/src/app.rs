@@ -3,6 +3,7 @@
 
 use std::borrow::Cow;
 use std::cmp::Reverse;
+use std::collections::VecDeque;
 use std::panic::{self, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -24,7 +25,6 @@ use paintero_core::shapes::{ShapeKind, ShapeStyle};
 use paintero_core::text;
 use paintero_core::toolbox::{MAX_BRUSH, Tool, Toolbox};
 use paintero_core::transform::{Handle, TransformBox};
-use rfd::MessageDialogResult;
 
 use crate::icons::Icons;
 use crate::recovery::{Leftover, Recovery, Schedule};
@@ -38,6 +38,7 @@ mod jpeg;
 mod panels;
 mod paste;
 
+use ask::{About, Next, Question};
 use paste::Pasting;
 
 /// Everything still fits at this size.
@@ -45,6 +46,13 @@ pub const MIN_WINDOW: [f32; 2] = [800.0, 560.0];
 pub const APP_NAME: &str = "paintero";
 /// For the title bar and the About window.
 pub const NAME_AND_VERSION: &str = concat!("paintero ", env!("CARGO_PKG_VERSION"));
+const ABOUT: &str = concat!(
+    "paintero ",
+    env!("CARGO_PKG_VERSION"),
+    "\n\nA small, fast paint app written in Rust.\n\n\
+     Left click paints with colour 1, right click with colour 2.\n\
+     Ctrl+K opens the command palette."
+);
 const ZOOMS: [f32; 13] = [
     0.125, 0.25, 0.5, 1.0, 2.0, 3.0, 4.0, 6.0, 8.0, 12.0, 16.0, 24.0, 32.0,
 ];
@@ -199,8 +207,10 @@ pub struct PaintApp {
     dialog: Option<Dialog>,
     status: Option<String>,
     allow_close: bool,
-    /// Saving because the picture is about to be closed, so nothing can be asked later.
-    leaving: bool,
+    /// Drawn instead of the dialog, which comes back afterwards.
+    question: Option<Question>,
+    /// Shown one after the other, before the question.
+    messages: VecDeque<String>,
     window_title: String,
     icons: Rc<Icons>,
     picker: panels::Picker,
@@ -265,7 +275,8 @@ impl PaintApp {
             dialog: None,
             status: None,
             allow_close: false,
-            leaving: false,
+            question: None,
+            messages: VecDeque::new(),
             window_title: String::new(),
             icons: Rc::new(Icons::load()),
             picker: panels::Picker::default(),
@@ -310,22 +321,30 @@ impl PaintApp {
     // ---- Commands ----------------------------------------------------------------
 
     /// Last-resort guard: a bug in a command shows a message and keeps the picture.
-    fn dispatch(&mut self, command: Command, ctx: &egui::Context) {
-        if !self.allowed(command) {
-            return;
-        }
-        let outcome = panic::catch_unwind(AssertUnwindSafe(|| self.run(command, ctx)));
-        if outcome.is_err() {
-            let id = commands::spec_of(command).map_or("unknown", |s| s.id);
-            ask::show_error(&format!(
+    fn guard(&mut self, id: &str, action: impl FnOnce(&mut Self)) {
+        if panic::catch_unwind(AssertUnwindSafe(|| action(self))).is_err() {
+            self.tell(format!(
                 "Something went wrong while running \"{id}\". Your picture is still here; please save it."
             ));
         }
     }
 
+    fn dispatch(&mut self, command: Command, ctx: &egui::Context) {
+        if !self.allowed(command) {
+            return;
+        }
+        let id = commands::spec_of(command).map_or("unknown", |s| s.id);
+        self.guard(id, |app| app.run(command, ctx));
+    }
+
+    /// Whether a dialog, question or message has the user's attention.
+    fn window_open(&self) -> bool {
+        self.dialog.is_some() || self.is_asking()
+    }
+
     /// While a dialog is open or an adjustment is tried out, only the view may change.
     fn allowed(&self, command: Command) -> bool {
-        !(self.session.is_adjusting() || self.dialog.is_some())
+        !(self.session.is_adjusting() || self.window_open())
             || matches!(
                 command,
                 Command::ZoomIn
@@ -359,22 +378,13 @@ impl PaintApp {
     fn run(&mut self, command: Command, ctx: &egui::Context) {
         self.status = None;
         match command {
-            Command::New => {
-                if self.confirm_discard() {
-                    let (w, h) = (self.session.doc.width(), self.session.doc.height());
-                    self.dialog = Some(Dialog::New {
-                        w,
-                        h,
-                        see_through: false,
-                    });
-                }
-            }
-            Command::Open => self.open_file(),
+            Command::New => self.leave(Next::New),
+            Command::Open => self.leave(Next::PickFile),
             Command::Save => {
-                self.save();
+                self.save(None);
             }
             Command::SaveAs => {
-                self.save_as();
+                self.save_as(None);
             }
             Command::Exit => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
             Command::Cut => {
@@ -461,7 +471,7 @@ impl PaintApp {
                     focus: true,
                 });
             }
-            Command::About => show_about(),
+            Command::About => self.tell(ABOUT),
             other => {
                 let result = self.session.run(&mut self.tools, other).map(|_| ());
                 self.report(result);
@@ -496,16 +506,6 @@ impl PaintApp {
 
     // ---- Files ----------------------------------------------------------------------
 
-    fn open_file(&mut self) {
-        if !self.confirm_discard() {
-            return;
-        }
-        let picked = ask::what_to_open(self.usual_folder().as_deref());
-        if let Some(path) = picked {
-            self.open_path(&path);
-        }
-    }
-
     fn open_path(&mut self, path: &Path) {
         // After a crash, the picture may be recovered from another folder.
         let path = &std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
@@ -526,7 +526,7 @@ impl PaintApp {
                 if !path.exists() {
                     self.store.remove_recent(path);
                 }
-                ask::show_error(&format!("Could not open {}:\n{e}", path.display()));
+                self.tell(format!("Could not open {}:\n{e}", path.display()));
             }
         }
     }
@@ -546,10 +546,8 @@ impl PaintApp {
         self.dialog.take_if(|d| matches!(d, Dialog::Jpeg(_))); // it was for the old picture
     }
 
+    /// The caller has asked about unsaved changes.
     fn recover(&mut self, found: Leftover) {
-        if !self.confirm_discard() {
-            return;
-        }
         match found.open() {
             Ok(doc) => {
                 self.show_picture(Session::recovered(doc, found.path.clone()));
@@ -557,7 +555,7 @@ impl PaintApp {
                 self.recovery.adopt(found);
                 self.status = Some("Recovered. Save the picture to keep it".to_owned());
             }
-            Err(e) => ask::show_error(&format!("The picture could not be recovered:\n{e}")),
+            Err(e) => self.tell(format!("The picture could not be recovered:\n{e}")),
         }
     }
 
@@ -626,12 +624,13 @@ impl PaintApp {
         self.store.saved.window = Some(Window { size, maximized });
     }
 
-    /// Returns true if the picture was saved, false also if a window asks something first.
-    fn save(&mut self) -> bool {
+    /// Saves, then goes on with `next`. Returns true if the picture was saved, false also
+    /// if a window asks something first.
+    fn save(&mut self, next: Option<Next>) -> bool {
         self.session.settle();
         match self.session.path.clone() {
-            Some(path) if FileKind::from_path(&path).is_some() => self.save_to(path),
-            _ => self.save_as(),
+            Some(path) if FileKind::from_path(&path).is_some() => self.save_to(path, next),
+            _ => self.save_as(next),
         }
     }
 
@@ -644,7 +643,7 @@ impl PaintApp {
             .find(|f| f.is_dir())
     }
 
-    fn save_as(&mut self) -> bool {
+    fn save_as(&mut self, next: Option<Next>) -> bool {
         self.session.settle();
         let layered = self.session.doc.layers().len() > 1;
         let stem = self
@@ -675,24 +674,24 @@ impl PaintApp {
             path = name.into();
             // The file dialog only asked about the name as it was typed.
             if path.exists() {
-                let question = format!(
-                    "{} already exists.\n\nReplace it? Choose No to save under another name.",
-                    file_name(Some(&path))
-                );
-                match ask::question(&question) {
-                    MessageDialogResult::Yes => {}
-                    MessageDialogResult::No => return self.save_as(),
-                    _ => return false,
-                }
+                let question = format!("{} already exists.", file_name(Some(&path)));
+                self.ask(question, About::Replace(path, next));
+                return false;
             }
         }
-        if FileKind::from_path(&path) == Some(FileKind::Jpeg) && !self.leaving {
+        self.save_chosen(path, next)
+    }
+
+    /// Saves to a file that was just chosen. On the way to something else, a JPEG gets the
+    /// usual quality without asking.
+    fn save_chosen(&mut self, path: PathBuf, next: Option<Next>) -> bool {
+        if FileKind::from_path(&path) == Some(FileKind::Jpeg) && next.is_none() {
             let chosen = self.session.jpeg_quality.or(self.store.saved.jpeg_quality);
             let quality = chosen.unwrap_or(io::JPEG_QUALITY);
             self.dialog = Some(Dialog::Jpeg(jpeg::Jpeg::new(path, quality)));
             return false;
         }
-        self.save_to(path)
+        self.save_to(path, next)
     }
 
     /// What would be lost by saving to `path`.
@@ -727,22 +726,20 @@ impl PaintApp {
         warnings
     }
 
-    fn save_to(&mut self, path: PathBuf) -> bool {
+    fn save_to(&mut self, path: PathBuf, next: Option<Next>) -> bool {
         let name = file_name(Some(&path));
         let warnings = self.warnings_before_saving(&path, &name);
-        if !warnings.is_empty() {
-            let question = format!(
-                "{}\n\nSave anyway? Choose No to save under another name.",
-                warnings.join("\n\n")
-            );
-            match ask::question(&question) {
-                MessageDialogResult::Yes => {}
-                MessageDialogResult::No => return self.save_as(),
-                _ => return false,
-            }
-            if FileKind::from_path(&path) == Some(FileKind::Gif) {
-                self.session.gif_accepted = true;
-            }
+        if warnings.is_empty() {
+            return self.write_to(path, next);
+        }
+        self.ask(warnings.join("\n\n"), About::Overwrite(path, next));
+        false
+    }
+
+    /// Saves without asking anything.
+    fn write_to(&mut self, path: PathBuf, next: Option<Next>) -> bool {
+        if FileKind::from_path(&path) == Some(FileKind::Gif) {
+            self.session.gif_accepted |= io::gif_loses_colours(&self.session.doc).unwrap_or(false);
         }
         // Never silently the quality chosen for some other picture.
         let quality = self.session.jpeg_quality.unwrap_or(io::JPEG_QUALITY);
@@ -760,46 +757,16 @@ impl PaintApp {
                     "Saved"
                 };
                 self.status = Some(status.to_owned());
+                if let Some(next) = next {
+                    self.leave(next); // the layers may still be unsaved
+                }
                 true
             }
             Err(e) => {
-                ask::show_error(&format!("Could not save {}:\n{e}", path.display()));
+                self.tell(format!("Could not save {}:\n{e}", path.display()));
                 false
             }
         }
-    }
-
-    /// Asks to save unsaved changes. Returns false if the user cancelled.
-    fn confirm_discard(&mut self) -> bool {
-        self.leaving = true;
-        let go_on = self.offer_to_save();
-        self.leaving = false;
-        go_on
-    }
-
-    fn offer_to_save(&mut self) -> bool {
-        self.session.settle();
-        while self.session.is_modified() {
-            let name = self.display_name();
-            let only_layers = self.session.only_layers_unsaved();
-            let question = if only_layers {
-                format!(
-                    "{name} is saved, but with its layers merged. Do you also want to save a paintero project that keeps the layers?"
-                )
-            } else {
-                format!("Do you want to save changes to {name}?")
-            };
-            let saved = match ask::question(&question) {
-                MessageDialogResult::Yes if only_layers => self.save_as(),
-                MessageDialogResult::Yes => self.save(),
-                MessageDialogResult::No => return true,
-                _ => false,
-            };
-            if !saved {
-                return false;
-            }
-        }
-        true
     }
 
     fn display_name(&self) -> String {
@@ -1256,7 +1223,7 @@ impl PaintApp {
             return;
         }
 
-        let may_start = response.hovered() && self.dialog.is_none() && !self.popup_open;
+        let may_start = response.hovered() && !self.window_open() && !self.popup_open;
         for event in self.mouse_events(ctx) {
             match event {
                 Mouse::Press(button, p) => {
@@ -1481,6 +1448,7 @@ impl PaintApp {
             return;
         };
         let (mut apply, mut cancel) = (false, false);
+        let keys_are_ours = self.question.is_none() && self.messages.is_empty();
         egui::Area::new(egui::Id::unique("text-box"))
             .fixed_pos(to_screen(tb.at.0, tb.at.1 + tb.size.1) + vec2(-4.0, 10.0))
             .constrain_to(panel)
@@ -1510,6 +1478,9 @@ impl PaintApp {
                         ui.weak("Drag the text to move it");
                     });
                     ui.input(|i| {
+                        if !keys_are_ours {
+                            return;
+                        }
                         apply |= i.modifiers.command && i.key_pressed(egui::Key::Enter);
                         cancel |= i.key_pressed(egui::Key::Escape) && !self.font_list_open;
                     });
@@ -1536,6 +1507,11 @@ impl PaintApp {
     // ---- Dialogs --------------------------------------------------------------------------
 
     fn dialogs(&mut self, ctx: &egui::Context) -> Option<Command> {
+        if self.is_asking() {
+            panels::hand_over_keyboard(ctx);
+            self.ask_window(ctx);
+            return None;
+        }
         if self.dialog.is_none() {
             panels::release_keyboard(ctx);
             return None;
@@ -1699,7 +1675,7 @@ impl PaintApp {
             let one = found.remove(i);
             close = open || found.is_empty();
             if open {
-                self.recover(one);
+                self.leave(Next::Recover(one));
             } else {
                 one.delete();
             }
@@ -1709,7 +1685,7 @@ impl PaintApp {
                 Ok(doc) => {
                     self.show_picture(Session::new(doc, None));
                 }
-                Err(e) => ask::show_error(&capitalise(&e.to_string())),
+                Err(e) => self.tell(capitalise(&e.to_string())),
             }
             close = true;
         }
@@ -1729,7 +1705,7 @@ impl PaintApp {
 
     fn handle_shortcuts(&mut self, ctx: &egui::Context) {
         let typing =
-            ctx.egui_wants_keyboard_input() || self.text_box.is_some() || self.dialog.is_some();
+            ctx.egui_wants_keyboard_input() || self.text_box.is_some() || self.window_open();
         let typing = typing || self.popup_open; // Esc closes the menu
         let mut bound: Vec<_> = CATALOG
             .iter()
@@ -1795,11 +1771,19 @@ impl PaintApp {
 
     fn handle_close_request(&mut self, ctx: &egui::Context) {
         if ctx.input(|i| i.viewport().close_requested()) && !self.allow_close {
-            if self.confirm_discard() {
-                self.allow_close = true;
-            } else {
+            self.leave(Next::Close);
+            if !self.allow_close {
                 ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+                // The question is in this window, so it has to be seen. Wayland lets no
+                // window come up by itself; there the taskbar points it out.
                 ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
+                if ctx.input(|i| i.viewport().focused) != Some(true) {
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+                    ctx.send_viewport_cmd(egui::ViewportCommand::RequestUserAttention(
+                        egui::UserAttentionType::Informational,
+                    ));
+                }
+                ctx.request_repaint();
             }
         }
     }
@@ -1810,10 +1794,10 @@ impl PaintApp {
             Some(file.path().to_path_buf())
         });
         let Some(path) = dropped else { return };
-        if self.dialog.is_some() {
+        if self.window_open() {
             self.status = Some("Close the open window first, then drop the file again".to_owned());
-        } else if self.confirm_discard() {
-            self.open_path(&path);
+        } else {
+            self.leave(Next::Open(path));
         }
     }
 
@@ -1862,10 +1846,8 @@ impl eframe::App for PaintApp {
         if let Some(command) = clicked {
             self.dispatch(command, ctx);
         }
-        if let Some(path) = self.open_next.take()
-            && self.confirm_discard()
-        {
-            self.open_path(&path);
+        if let Some(path) = self.open_next.take() {
+            self.leave(Next::Open(path));
         }
         self.remember_window(ctx);
         self.autosave(ctx);
@@ -2180,14 +2162,6 @@ fn capitalise(s: &str) -> String {
     let mut c = s.chars();
     c.next()
         .map_or_else(String::new, |f| f.to_uppercase().chain(c).collect())
-}
-
-fn show_about() {
-    ask::show_message(&format!(
-        "{NAME_AND_VERSION}\n\nA small, fast paint app written in Rust.\n\n\
-             Left click paints with colour 1, right click with colour 2.\n\
-             Ctrl+K opens the command palette."
-    ));
 }
 
 #[cfg(test)]
