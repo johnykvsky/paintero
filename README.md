@@ -20,6 +20,7 @@ Ubuntu 24.04: it needs glibc 2.39 or newer, and OpenGL. To install it for the cu
 with `~/.local/bin` in your `PATH`:
 
     tar -xzf paintero-*-linux-x86_64.tar.gz -C ~/.local --strip-components=1
+    update-mime-database ~/.local/share/mime
     update-desktop-database ~/.local/share/applications
 
 ## Build and install

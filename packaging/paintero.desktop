@@ -6,5 +6,5 @@ Exec=paintero %f
 Icon=paintero
 Terminal=false
 Categories=Graphics;2DGraphics;RasterGraphics;
-MimeType=image/png;image/jpeg;image/bmp;image/gif;image/webp;
+MimeType=image/png;image/jpeg;image/bmp;image/gif;image/webp;application/x-paintero;
 StartupWMClass=paintero

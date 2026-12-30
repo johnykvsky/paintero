@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/x-paintero">
+    <comment>paintero project</comment>
+    <sub-class-of type="application/zip"/>
+    <icon name="paintero"/>
+    <glob pattern="*.paintero"/>
+    <!-- The app was called paintrust up to 0.0.6. -->
+    <glob pattern="*.paintrust"/>
+  </mime-type>
+</mime-info>
