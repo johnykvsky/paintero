@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/core", "apps/paintrust"]
 
 [workspace.package]
-version = "0.0.5"
+version = "0.0.6"
 edition = "2024"
 # What eframe 0.38 needs. CI checks that this version still builds.
 rust-version = "1.95"

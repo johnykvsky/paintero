@@ -1906,7 +1906,7 @@ dependencies = [
 
 [[package]]
 name = "paintrust"
-version = "0.0.5"
+version = "0.0.6"
 dependencies = [
  "arboard",
  "eframe",
@@ -1922,7 +1922,7 @@ dependencies = [
 
 [[package]]
 name = "paintrust-core"
-version = "0.0.5"
+version = "0.0.6"
 dependencies = [
  "ab_glyph",
  "epaint_default_fonts",
