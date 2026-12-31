@@ -76,7 +76,7 @@ impl Store {
                 .map(PathBuf::from)
                 .filter(|p| p.is_absolute())
                 .or_else(|| Some(PathBuf::from(env::var_os("HOME")?).join(fallback)))
-                .map(|p| own_folder(&p))
+                .map(|p| p.join("paintero"))
         };
         Self::open(
             folder("XDG_CONFIG_HOME", ".config").as_deref(),
@@ -184,15 +184,6 @@ impl Store {
     }
 }
 
-/// The app was called paintrust up to 0.0.6: its folder is taken over at the first start.
-fn own_folder(parent: &Path) -> PathBuf {
-    let (new, old) = (parent.join("paintero"), parent.join("paintrust"));
-    if !new.exists() && old.is_dir() && std::fs::rename(&old, &new).is_err() && !new.exists() {
-        return old; // can't be moved, but what's in it still counts
-    }
-    new
-}
-
 struct Unusable {
     problem: String,
     /// The file is still there.
@@ -265,23 +256,6 @@ pub mod tests {
         let b = dir.store().saved;
         assert_eq!((b.tools.color1, b.tools.size), (Rgba::rgb(1, 2, 3), 77));
         assert_eq!(b.dark, Some(false));
-    }
-
-    #[test]
-    fn the_folder_from_before_the_new_name_is_taken_over() {
-        let dir = TempDir::new("old-name");
-        let (new, old) = (dir.0.join("paintero"), dir.0.join("paintrust"));
-        assert_eq!(own_folder(&dir.0), new);
-        assert!(!new.exists());
-        std::fs::create_dir(&old).unwrap();
-        std::fs::write(old.join("settings.json"), br#"{"grid":true}"#).unwrap();
-        assert!(Store::open(Some(&own_folder(&dir.0)), None).saved.grid);
-        assert!(!old.exists());
-
-        // A folder that is there already is never replaced.
-        std::fs::create_dir(&old).unwrap();
-        assert_eq!(own_folder(&dir.0), new);
-        assert!(old.exists() && new.join("settings.json").exists());
     }
 
     #[test]

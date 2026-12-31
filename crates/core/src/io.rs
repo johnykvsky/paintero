@@ -53,8 +53,7 @@ impl FileKind {
             "bmp" => FileKind::Bmp,
             "gif" => FileKind::Gif,
             "webp" => FileKind::Webp,
-            // The app was called paintrust up to 0.0.6.
-            "paintero" | "paintrust" => FileKind::Project,
+            "paintero" => FileKind::Project,
             _ => return None,
         })
     }
@@ -410,8 +409,7 @@ fn load_project(bytes: &[u8]) -> Result<Document> {
         entry.take(1024 * 1024).read_to_end(&mut json)?;
         serde_json::from_slice(&json).map_err(zip_err)?
     };
-    let known = ["paintero", "paintrust"].contains(&manifest.format.as_str());
-    if !known || manifest.version != 1 {
+    if manifest.format != "paintero" || manifest.version != 1 {
         return Err(Error::Format(
             "this .paintero file was made by a newer paintero".into(),
         ));
@@ -774,34 +772,6 @@ mod tests {
         save(&doc, &path).unwrap();
         let back = open(&path).unwrap();
         assert_eq!(back, doc);
-        fs::remove_file(path).ok();
-    }
-
-    #[test]
-    fn projects_from_before_the_new_name_open() {
-        let doc = picture();
-        let new = encode(&doc, FileKind::Project).unwrap();
-        let mut from = zip::ZipArchive::new(Cursor::new(new)).unwrap();
-        let mut to = zip::ZipWriter::new(Cursor::new(Vec::new()));
-        for i in 0..from.len() {
-            let mut entry = from.by_index(i).unwrap();
-            let name = entry.name().unwrap().into_owned();
-            let mut bytes = Vec::new();
-            entry.read_to_end(&mut bytes).unwrap();
-            if name == MANIFEST {
-                let json = String::from_utf8(bytes).unwrap();
-                assert!(json.contains(r#""paintero""#));
-                bytes = json.replace("paintero", "paintrust").into_bytes();
-            }
-            to.start_file(name, zip::write::SimpleFileOptions::default())
-                .unwrap();
-            to.write_all(&bytes).unwrap();
-        }
-        let path = temp("old.paintrust");
-        fs::write(&path, to.finish().unwrap().into_inner()).unwrap();
-        assert_eq!(open(&path).unwrap(), doc);
-        save(&doc, &path).unwrap(); // Ctrl+S keeps working on it
-        assert_eq!(open(&path).unwrap(), doc);
         fs::remove_file(path).ok();
     }
 

@@ -46,8 +46,7 @@ An option to choose the card may be added later.
   pixelate.
 - **Layers:** add, copy, reorder, hide, rename, opacity, merge down, flatten all.
 - **Files:** PNG, JPEG (with a quality slider), WebP, BMP and GIF, and `.paintero` projects,
-  which keep the layers. Transparent pictures stay transparent. `.paintrust` projects, from
-  before the app was renamed, open too.
+  which keep the layers. Transparent pictures stay transparent.
 
 ## Keys and mouse
 

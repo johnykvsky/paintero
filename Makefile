@@ -46,8 +46,6 @@ build: ## Build the optimised app
 install: ## Build and install the app, menu entry, file type and icon
 	$(not_root_home)
 	$(build_unless_root)
-	@# The app was called paintrust up to 0.0.6.
-	rm -f "$(BINDIR)/paintrust" "$(APPDIR)/paintrust.desktop" "$(HICOLOR)/256x256/apps/paintrust.png"
 	install -Dm755 $(BIN) "$(BINDIR)/paintero"
 	install -Dm644 packaging/paintero.desktop "$(APPDIR)/paintero.desktop"
 	sed -i 's|^Exec=paintero|Exec=$(PREFIX)/bin/paintero|' "$(APPDIR)/paintero.desktop"

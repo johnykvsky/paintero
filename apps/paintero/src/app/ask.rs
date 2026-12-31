@@ -222,18 +222,9 @@ mod real {
         files(folder)
             .add_filter(
                 "Pictures",
-                &[
-                    "png",
-                    "jpg",
-                    "jpeg",
-                    "webp",
-                    "bmp",
-                    "gif",
-                    "paintero",
-                    "paintrust",
-                ],
+                &["png", "jpg", "jpeg", "webp", "bmp", "gif", "paintero"],
             )
-            .add_filter("paintero project", &["paintero", "paintrust"])
+            .add_filter("paintero project", &["paintero"])
             .add_filter("All files", &["*"])
             .pick_file()
     }

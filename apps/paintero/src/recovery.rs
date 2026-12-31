@@ -16,8 +16,6 @@ use paintero_core::{Result, io};
 use serde::{Deserialize, Serialize};
 
 const PICTURE: &str = "picture.paintero";
-/// Its name up to 0.0.6.
-const OLD_PICTURE: &str = "picture.paintrust";
 const INFO: &str = "info.json";
 const LOCK: &str = "lock";
 
@@ -240,10 +238,6 @@ fn leftover(folder: PathBuf) -> Option<Leftover> {
         folder,
         _lock: file,
     };
-    match fs::rename(slot.folder.join(OLD_PICTURE), slot.folder.join(PICTURE)) {
-        Err(e) if e.kind() != std::io::ErrorKind::NotFound => return None, // keep it as it is
-        _ => {}
-    }
     let age = |name: &str| {
         let changed = fs::metadata(slot.folder.join(name)).ok()?.modified().ok()?;
         Some(changed.elapsed().unwrap_or_default())
@@ -360,24 +354,6 @@ mod tests {
         c.close();
         assert!(c.leftovers().is_empty());
         assert_eq!(fs::read_dir(&dir.0).unwrap().count(), 0);
-    }
-
-    #[test]
-    fn copies_from_before_the_new_name_are_found() {
-        let dir = TempDir::new("old-copy");
-        let new = || Recovery::new(Some(dir.0.clone()));
-        let mut a = new();
-        a.keep(doc(5), None, None);
-        settle(&mut a);
-        let folder = a.slot.as_ref().unwrap().folder.clone();
-        drop(a);
-        fs::rename(folder.join(PICTURE), folder.join(OLD_PICTURE)).unwrap();
-        let mut b = new();
-        let one = b.leftovers().remove(0);
-        assert_eq!(one.open().unwrap().width(), 5);
-        b.adopt(one);
-        b.close();
-        assert!(new().leftovers().is_empty());
     }
 
     #[test]
